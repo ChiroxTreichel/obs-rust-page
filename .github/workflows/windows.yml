@@ -64,8 +64,13 @@ jobs:
               dll.obs_module_name.restype = ctypes.c_char_p
               assert dll.obs_module_name() == b'Rust Browser'
               assert dll.obs_module_load and dll.obs_module_set_pointer
-          subprocess.run([install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'],
-                         input=b'', check=True, timeout=30, cwd=root)
+          renderer = install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'
+          subprocess.run([renderer], input=b'', check=True, timeout=30, cwd=root)
+          probe = subprocess.run([sys.executable, 'tests/audio.py', renderer],
+                                 capture_output=True, text=True, timeout=45)
+          print(probe.stdout)
+          if probe.returncode:
+              raise RuntimeError((probe.stdout + probe.stderr)[-2400:].replace('\n', ' '))
       - name: Attach verified package to the existing draft
         shell: pwsh
         env:

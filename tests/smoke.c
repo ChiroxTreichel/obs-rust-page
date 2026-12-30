@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdatomic.h>
+#include <math.h>
 
 #define CHECK(test) do { if (!(test)) {fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #test); exit(1);} } while (0)
 static bool sample(obs_source_t *src, int channel)
@@ -42,6 +44,52 @@ static void expect_frame(obs_source_t *src, int channel)
     }
     CHECK(false);
 }
+struct levels {atomic_uint left, right, mixed;};
+static void capture(void *data, obs_source_t *owner, const struct audio_data *audio, bool muted)
+{
+    UNUSED_PARAMETER(owner);
+    struct levels *levels = data;
+    CHECK(audio->data[0] && audio->data[1] && audio->timestamp);
+    if (muted) return;
+    unsigned left=0, right=0;
+    for (uint32_t i=0; i<audio->frames; ++i) {
+        if (fabsf(((float *)audio->data[0])[i]) > 0.05f) ++left;
+        if (fabsf(((float *)audio->data[1])[i]) > 0.05f) ++right;
+    }
+    if (left && right) atomic_fetch_add(&levels->mixed,1);
+    atomic_fetch_add(&levels->left,left);
+    atomic_fetch_add(&levels->right,right);
+}
+
+static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
+{
+    struct levels signal={0}, silent={0};
+    CHECK(!obs_source_audio_active(a));
+    CHECK(obs_source_get_output_flags(a) & OBS_SOURCE_AUDIO);
+    obs_source_add_audio_capture_callback(a,capture,&signal);
+    obs_source_add_audio_capture_callback(b,capture,&silent);
+    obs_source_inc_active(b);
+    obs_data_set_bool(d,"audio",true);
+    char *test=realpath("tests/pages/audio.html",NULL);
+    CHECK(test);
+    obs_data_set_string(d,"file",test);
+    free(test);
+    obs_source_update(a,d);
+    for (int i=0;i<240 && (signal.left<8000 || signal.right<8000);i++) os_sleep_ms(50);
+    fprintf(stderr,"Audio samples above threshold L=%u R=%u mixed=%u other=%u/%u\n",
+            signal.left,signal.right,signal.mixed,silent.left,silent.right);
+    CHECK(obs_source_audio_active(a) && !obs_source_audio_active(b));
+    CHECK(signal.left>=8000 && signal.right>=8000 && signal.mixed==0);
+    CHECK(silent.left==0 && silent.right==0);
+    obs_source_remove_audio_capture_callback(a,capture,&signal);
+    obs_source_remove_audio_capture_callback(b,capture,&silent);
+    obs_source_dec_active(b);
+    obs_data_set_bool(d,"audio",false);
+    obs_source_update(a,d);
+    for (int i=0;i<40 && obs_source_audio_active(a);i++) os_sleep_ms(50);
+    CHECK(!obs_source_audio_active(a));
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc==4);
@@ -51,6 +99,9 @@ int main(int argc, char **argv)
     obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
     obs_set_nix_platform_display(display);
     CHECK(obs_startup("en-US","target/smoke-config",NULL));
+    struct obs_audio_info audio={.samples_per_sec=getenv("TEST_SOFTWARE") ? 44100 : 48000,
+        .speakers=SPEAKERS_STEREO};
+    CHECK(obs_reset_audio(&audio));
     struct obs_video_info video={.graphics_module="libobs-opengl",.fps_num=30,.fps_den=1,
         .base_width=256,.base_height=128,.output_width=256,.output_height=128,.output_format=VIDEO_FORMAT_RGBA};
     CHECK(obs_reset_video(&video)==OBS_VIDEO_SUCCESS);
@@ -98,6 +149,7 @@ int main(int argc, char **argv)
     obs_property_button_clicked(obs_properties_get(props,"stats"),a);
     os_sleep_ms(200);
     obs_properties_destroy(props);
+    check_audio(a,b,d);
     obs_source_dec_active(a);
     obs_source_dec_showing(b);
     obs_source_release(a);

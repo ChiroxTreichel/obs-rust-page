@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rust Browser Audiotest</title>
+<style>body { color:white; background:#123 !important; font:16px sans-serif; padding:16px }</style>
+<div id="status">Audiotest</div>
+<script>
+// Two short, non-musical test pulses, first left via HTML and then right
+// via decodeAudioData. No network, speakers or external fixtures required.
+function wav(channel) {
+  const count = 6615;
+  const bytes = new Uint8Array(44 + count * 4);
+  const fields = new DataView(bytes.buffer);
+  function put(offset, str) {
+    for (let i = 0; i < str.length; i++) bytes[offset + i] = str.charCodeAt(i);
+  }
+  put(0, "RIFF"); fields.setUint32(4, bytes.length - 8, true);
+  put(8, "WAVEfmt "); fields.setUint32(16, 16, true);
+  fields.setUint16(20, 1, true); fields.setUint16(22, 2, true);
+  fields.setUint32(24, 22050, true); fields.setUint32(28, 88200, true);
+  fields.setUint16(32, 4, true); fields.setUint16(34, 16, true);
+  put(36, "data"); fields.setUint32(40, count * 4, true);
+  for (let i = 0; i < count; i++) {
+    const fade = Math.min(1, i / 220, (count - i) / 220);
+    fields.setInt16(44 + 4*i + 2*channel, 5500 * fade * Math.sin(2*Math.PI*997*i/22050), true);
+  }
+  return bytes;
+}
+const text = document.getElementById("status");
+const clip = new Audio();
+clip.onended = () => { text.textContent = "HTML Audio beendet"; };
+clip.onerror = () => { text.textContent = "Fehler HTML Audio"; };
+clip.src = "data:audio/wav;base64," + btoa(String.fromCharCode(...wav(0)));
+clip.play();
+setTimeout(async () => {
+  const ctx = new AudioContext();
+  const src = ctx.createBufferSource();
+  src.buffer = await ctx.decodeAudioData(wav(1).buffer);
+  src.connect(ctx.destination);
+  await ctx.resume();
+  src.start();
+  text.textContent = "Web Audio rechts";
+}, 1100);
+</script>

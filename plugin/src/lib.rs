@@ -1,3 +1,4 @@
+mod audio;
 mod manager;
 
 use manager::{Manager, Settings, Source};
@@ -92,12 +93,14 @@ callback!(
     }
 );
 callback!(
-    fn rp_create(uuid: Str) -> Ptr {
+    fn rp_create(uuid: Str, owner: Ptr) -> Ptr {
         let slot = MANAGER.lock().unwrap();
         let Some(m) = slot.as_ref() else {
             return std::ptr::null_mut();
         };
-        Arc::into_raw(m.create(string(uuid))).cast_mut().cast()
+        Arc::into_raw(m.create(string(uuid), unsafe { audio::Output::new(owner) }))
+            .cast_mut()
+            .cast()
     }
 );
 callback!(
@@ -153,8 +156,9 @@ callback!(
             page.address.clear();
             log("Ungültige Adresse. HTTP(S) oder eine lokale Datei auswählen.");
         }
+        let audio = flag(c"audio");
         let mut profile = Profile {
-            isolated: flag(c"isolated").then(|| {
+            isolated: (audio || flag(c"isolated")).then(|| {
                 if s.uuid.is_empty() {
                     format!("session-{}", s.id)
                 } else {
@@ -176,6 +180,7 @@ callback!(
             profile.storage = Some(s.profiles.join(format!("{:016x}", h.finish())));
         }
         let cfg = Settings {
+            audio,
             profile,
             page,
             fps: rate(num(c"fps"), num(c"custom_fps"), obs),
@@ -194,7 +199,10 @@ callback!(
             .store(((size.0 as u64) << 32) | size.1 as u64, Release);
         s.change(|d| {
             if d.config.as_ref().is_none_or(|old| {
-                old.page != cfg.page || old.profile != cfg.profile || old.unload != cfg.unload
+                old.audio != cfg.audio
+                    || old.page != cfg.page
+                    || old.profile != cfg.profile
+                    || old.unload != cfg.unload
             }) {
                 d.events.clear();
                 s.reset();

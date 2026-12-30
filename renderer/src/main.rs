@@ -1,5 +1,6 @@
 //! One Servo instance per compatible group. Winit owns the platform main
 //! thread. The invisible window only establishes GL, never supplies pixels.
+mod audio;
 mod input;
 #[cfg(any(windows, test))]
 mod interop;
@@ -198,6 +199,12 @@ fn main() {
     let Ok(Command::Init(profile)) = Command::read(&mut input) else {
         return;
     };
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--obs-audio")
+    {
+        audio::init();
+    }
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("TLS provider");

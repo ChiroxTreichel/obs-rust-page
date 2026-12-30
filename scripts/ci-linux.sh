@@ -23,6 +23,7 @@ cc -std=gnu17 -Wall -I"$(pkg-config --variable=includedir libobs)/obs" \
     $(pkg-config --cflags libobs) tests/smoke.c -o target/smoke $(pkg-config --libs libobs) -lX11
 plugin="$install/obs-rust-page"
 export LIBGL_ALWAYS_SOFTWARE=1
+xvfb-run -a python3 tests/audio.py "$plugin/data/rust-page-renderer"
 for mode in gl software; do
     if [[ $mode == software ]]; then export TEST_SOFTWARE=1; fi
     xvfb-run -a target/smoke "$plugin/bin/64bit/obs-rust-page.so" "$plugin/data" "$PWD/tests/pages/probe.html"

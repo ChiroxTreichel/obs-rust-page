@@ -1,4 +1,4 @@
-use crate::log;
+use crate::{audio::Output, log};
 use page_protocol::{Activity, Command, Event, Frame, Page, Profile};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 #[derive(PartialEq)]
 pub struct Settings {
+    pub audio: bool,
     pub page: Page,
     pub profile: Profile,
     pub fps: f64,
@@ -44,6 +45,7 @@ impl Desired {
 }
 
 pub struct Source {
+    pub output: Output,
     pub id: u64,
     pub uuid: String,
     pub profiles: PathBuf,
@@ -120,11 +122,12 @@ impl Manager {
         self.worker.thread().unpark();
         let _ = self.worker.join();
     }
-    pub fn create(&self, uuid: String) -> Arc<Source> {
+    pub fn create(&self, uuid: String, output: Output) -> Arc<Source> {
         static ID: AtomicU64 = AtomicU64::new(1);
         let source = Arc::new(Source {
             id: ID.fetch_add(1, Relaxed),
             uuid,
+            output,
             profiles: self.profiles.clone(),
             desired: Mutex::default(),
             generation: AtomicU64::new(1),
@@ -154,10 +157,16 @@ struct Process {
     _session: Option<tempfile::TempDir>,
     tx: Option<mpsc::SyncSender<Command>>,
     writer: Option<JoinHandle<()>>,
+    audio: Option<JoinHandle<()>>,
     views: HashMap<u64, (u64, Activity)>,
 }
 impl Process {
-    fn launch(helper: &PathBuf, profiles: &PathBuf, mut profile: Profile) -> std::io::Result<Self> {
+    fn launch(
+        helper: &PathBuf,
+        profiles: &PathBuf,
+        mut profile: Profile,
+        audio: Option<(Weak<Source>, u64)>,
+    ) -> std::io::Result<Self> {
         // Keep even relative SQLite paths in the OBS profile. A temporary
         // directory is owned by the supervisor until the child has exited.
         let session = if profile.storage.is_none() {
@@ -187,11 +196,30 @@ impl Process {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
+        if audio.is_some() {
+            cmd.arg("--obs-audio");
+        }
         let mut child = cmd
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
+            .stdout(if audio.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stderr(Stdio::null())
             .spawn()?;
+        let audio = if let Some((source, generation)) = audio {
+            match Output::listen(child.stdout.take().unwrap(), source, generation) {
+                Ok(thread) => Some(thread),
+                Err(err) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(err);
+                }
+            }
+        } else {
+            None
+        };
         let mut input = child.stdin.take().unwrap();
         let (tx, rx) = mpsc::sync_channel::<Command>(256);
         let writer = thread::Builder::new()
@@ -212,11 +240,15 @@ impl Process {
                 _session: session,
                 tx: Some(tx),
                 writer: Some(w),
+                audio,
                 views: HashMap::new(),
             }),
             Err(err) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(thread) = audio {
+                    let _ = thread.join();
+                }
                 Err(err)
             }
         }
@@ -241,6 +273,9 @@ impl Drop for Process {
             let _ = self.child.kill();
         }
         let _ = self.child.wait();
+        if let Some(thread) = self.audio.take() {
+            let _ = thread.join();
+        }
         if let Some(writer) = self.writer.take() {
             let _ = writer.join();
         }
@@ -254,8 +289,18 @@ struct Pending {
     state: Activity,
 }
 
+// Servo's media client ID identifies a document, not a WebView. Audio
+// sources therefore get an exclusive renderer for each document generation.
+// This also prevents a retiring player feeding a replacement page.
+#[derive(PartialEq, Eq, Hash)]
+struct ProcessKey(Profile, Option<(u64, u64)>);
+impl ProcessKey {
+    fn matches(&self, v: &Pending) -> bool {
+        self.0 == v.cfg.profile && self.1 == v.cfg.audio.then_some((v.src.id, v.generation))
+    }
+}
 fn run(helper: PathBuf, registry: Arc<Registry>) {
-    let mut processes = HashMap::<Profile, Process>::new();
+    let mut processes = HashMap::<ProcessKey, Process>::new();
     let mut failures = HashMap::<u64, (u64, Instant)>::new();
     let mut report = Instant::now();
     while !registry.stop.load(Acquire) {
@@ -317,7 +362,7 @@ fn run(helper: PathBuf, registry: Arc<Registry>) {
             let closing: Vec<_> = p
                 .views
                 .keys()
-                .filter(|id| pending.get(id).is_none_or(|v| v.cfg.profile != *profile))
+                .filter(|id| pending.get(id).is_none_or(|v| !profile.matches(v)))
                 .copied()
                 .collect();
             for id in closing {
@@ -327,7 +372,7 @@ fn run(helper: PathBuf, registry: Arc<Registry>) {
                     retry = true;
                 }
             }
-            !p.views.is_empty() || pending.values().any(|v| v.cfg.profile == *profile)
+            !p.views.is_empty() || pending.values().any(|v| profile.matches(v))
         });
         for (
             id,
@@ -345,10 +390,18 @@ fn run(helper: PathBuf, registry: Arc<Registry>) {
                 }
                 failures.remove(&id);
             }
-            let p = match processes.entry(cfg.profile.clone()) {
+            let p = match processes.entry(ProcessKey(
+                cfg.profile.clone(),
+                cfg.audio.then_some((id, generation)),
+            )) {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                 std::collections::hash_map::Entry::Vacant(e) => {
-                    match Process::launch(&helper, &src.profiles, cfg.profile.clone()) {
+                    match Process::launch(
+                        &helper,
+                        &src.profiles,
+                        cfg.profile.clone(),
+                        cfg.audio.then(|| (Arc::downgrade(&src), generation)),
+                    ) {
                         Ok(p) => e.insert(p),
                         Err(_) => {
                             log("Renderer konnte nicht gestartet werden.");

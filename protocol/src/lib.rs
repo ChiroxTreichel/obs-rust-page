@@ -1,4 +1,5 @@
 //! Private stdin control stream. Pixels never travel over this channel.
+pub mod audio;
 mod frame;
 pub use frame::*;
 use serde::{Deserialize, Serialize};

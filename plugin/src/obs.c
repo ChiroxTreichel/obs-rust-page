@@ -1,6 +1,7 @@
 // Compile the ABI-sensitive source descriptor against the host SDK. Rust owns
 // source state, scheduling, process supervision and the shared frame mailbox.
 #include <obs.h>
+#include <util/platform.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -11,6 +12,7 @@
 #endif
 
 struct source {
+    obs_source_t *owner;
     void *state;
     gs_texture_t *texture;
 #ifdef _WIN32
@@ -20,7 +22,7 @@ struct source {
     uint64_t generation;
 };
 extern bool rp_start(const char *, const char *);
-extern void *rp_create(const char *);
+extern void *rp_create(const char *, obs_source_t *);
 extern void rp_destroy(void *);
 extern void rp_update(void *, obs_data_t *, double);
 extern void rp_flag(void *, int, bool);
@@ -44,18 +46,37 @@ static void invalidate(struct source *s)
 #endif
 }
 
+void rp_audio(obs_weak_source_t *weak, const float *samples, uint32_t frames, uint32_t rate)
+{
+    obs_source_t *owner = obs_weak_source_get_source(weak);
+    if (!owner) return;
+    if (obs_source_active(owner) && obs_source_audio_active(owner)) {
+        struct obs_source_audio packet = {0};
+        packet.data[0] = (const uint8_t *)samples;
+        packet.frames = frames;
+        packet.speakers = SPEAKERS_STEREO;
+        packet.format = AUDIO_FORMAT_FLOAT;
+        packet.samples_per_sec = rate;
+        packet.timestamp = os_gettime_ns();
+        obs_source_output_audio(owner, &packet);
+    }
+    obs_source_release(owner);
+}
+
 static void update(void *data, obs_data_t *settings)
 {
     struct source *s = data;
     struct obs_video_info video;
     double fps = obs_get_video_info(&video) && video.fps_den ? (double)video.fps_num / video.fps_den : 60.0;
+    obs_source_set_audio_active(s->owner, obs_data_get_bool(settings, "audio"));
     rp_update(s->state, settings, fps);
 }
 
 static void *create(obs_data_t *settings, obs_source_t *owner)
 {
     struct source *s = bzalloc(sizeof(*s));
-    s->state = rp_create(obs_source_get_uuid(owner));
+    s->owner = owner;
+    s->state = rp_create(obs_source_get_uuid(owner), owner);
     if (!s->state) { bfree(s); return NULL; }
     update(s, settings);
     rp_flag(s->state, 0, obs_source_showing(owner));
@@ -173,6 +194,8 @@ static bool changed(obs_properties_t *props, obs_property_t *p, obs_data_t *d)
     obs_property_set_visible(obs_properties_get(props, "url"), !local);
     obs_property_set_visible(obs_properties_get(props, "custom_fps"), obs_data_get_int(d, "fps")==-2);
     obs_property_set_visible(obs_properties_get(props, "color"), !obs_data_get_bool(d, "transparent"));
+    obs_property_set_visible(obs_properties_get(props, "audio_info"), obs_data_get_bool(d, "audio"));
+    obs_property_set_enabled(obs_properties_get(props, "isolated"), !obs_data_get_bool(d, "audio"));
     obs_property_set_enabled(obs_properties_get(props, "disk"), obs_data_get_bool(d, "persist"));
     obs_property_set_enabled(obs_properties_get(props, "background_fps"),
         !obs_data_get_bool(d, "pause") && !obs_data_get_bool(d, "unload"));
@@ -221,6 +244,8 @@ static obs_properties_t *properties(void *data)
 #ifdef _WIN32
     obs_property_list_add_int(backend, "D3D11 / WGL (experimentell, CPU-Fallback)", 2);
 #endif
+    obs_properties_add_bool(p, "audio", "Audio über OBS steuern (eigenes Profil für diese Quelle)");
+    obs_properties_add_text(p, "audio_info", "Für kurze Alert-Töne. In den erweiterten Audioeigenschaften die Stream-Spur prüfen. Das eigene Profil kann eine neue Anmeldung erfordern.", OBS_TEXT_INFO);
     obs_properties_add_bool(p, "isolated", "Isoliertes Profil (eigener Prozess)");
     obs_properties_add_bool(p, "persist", "Cookies und Webspeicher im OBS-Profilordner speichern");
     obs_properties_add_bool(p, "disk", "HTTP-Cache auf Datenträger speichern");
@@ -231,7 +256,7 @@ static obs_properties_t *properties(void *data)
     obs_properties_add_button2(p, "clear", "Cache des Profils leeren und Seite aktualisieren", clicked, NULL);
     obs_properties_add_button2(p, "cookies", "Cookies des Profils löschen", clicked, NULL);
     obs_properties_add_button2(p, "stats", "Diagnose ins OBS-Protokoll schreiben", clicked, NULL);
-    const char *names[] = {"local","fps","transparent","persist","pause","unload"};
+    const char *names[] = {"local","fps","transparent","persist","pause","unload","audio"};
     for (size_t i=0; i<sizeof(names)/sizeof(char *); i++)
         obs_property_set_modified_callback(obs_properties_get(p,names[i]),changed);
     return p;
@@ -269,7 +294,7 @@ bool rp_register(obs_module_t *module)
     struct obs_source_info info = {0};
     info.id = "obs_rust_page";
     info.type = OBS_SOURCE_TYPE_INPUT;
-    info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_INTERACTION;
+    info.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_INTERACTION;
     info.get_name = name;
     info.create = create;
     info.destroy = destroy;
