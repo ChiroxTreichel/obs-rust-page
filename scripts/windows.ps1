@@ -15,7 +15,10 @@ try {
     cargo build --locked --release --workspace --target x86_64-pc-windows-msvc 2>&1 | Tee-Object -FilePath target/build.log
     if ($LASTEXITCODE) {
         if ($env:GITHUB_ACTIONS) {
-            Get-Content target/build.log -Tail 35 | ForEach-Object { Write-Output "::error::$($_.Substring(0, [Math]::Min(500, $_.Length)))" }
+            $log = Get-Content target/build.log
+            [array]$errors = $log | Where-Object { $_ -match 'error[: \[]|failed to|panicked at|not found' } | Select-Object -First 12
+            $summary = ($errors + @($log | Select-Object -Last 12)) -join '%0A'
+            Write-Output "::error::$($summary.Substring(0, [Math]::Min(12000, $summary.Length)))"
         }
         throw "Cargo build failed"
     }

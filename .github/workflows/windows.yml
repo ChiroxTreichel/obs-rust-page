@@ -15,7 +15,7 @@ permissions:
   contents: write
 jobs:
   portable:
-    runs-on: ${{ inputs.platform == 'linux' && 'ubuntu-24.04' || 'windows-2025-vs2026' }}
+    runs-on: ${{ inputs.platform == 'linux' && 'ubuntu-24.04' || 'windows-2022' }}
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: 3
@@ -35,17 +35,17 @@ jobs:
         run: |
           set -o pipefail
           scripts/ci-linux.sh 2>&1 | tee "$RUNNER_TEMP/linux.log" || {
-            tail -25 "$RUNNER_TEMP/linux.log" | cut -c1-500 | sed 's/^/::error::/'
+            tail -25 "$RUNNER_TEMP/linux.log" | tac | head -10 | cut -c1-500 | sed 's/^/::error::/'
             exit 1
           }
-      - name: Prepare OBS 32.2.2 SDK and runtime
+      - name: Prepare OBS 32.2.2 and build Windows ZIP
         if: runner.os == 'Windows'
         run: |
           try { ./scripts/obs-sdk.ps1 -Root "$env:RUNNER_TEMP/sdk" }
           catch { Write-Output "::error::$_ $($_.ScriptStackTrace)"; throw }
-      - name: Build Windows ZIP
-        if: runner.os == 'Windows'
-        run: ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
+          if (!$env:VCINSTALLDIR -or !$env:WindowsSdkDir) { throw 'MSVC or Windows SDK is missing' }
+          $env:LIBCLANG_PATH = "$env:ProgramFiles/LLVM/bin"
+          ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
       - name: Verify packaged DLL and renderer
         if: runner.os == 'Windows'
         shell: python
