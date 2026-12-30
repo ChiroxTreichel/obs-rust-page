@@ -1,7 +1,12 @@
-name: Build portable Windows plugin
+name: Build OBS plugin for a release draft
 on:
   workflow_dispatch:
     inputs:
+      platform:
+        description: Target platform
+        type: choice
+        options: [windows, linux]
+        default: windows
       draft_id:
         description: Numeric ID of an existing release draft
         required: true
@@ -10,7 +15,7 @@ permissions:
   contents: write
 jobs:
   portable:
-    runs-on: windows-2025-vs2026
+    runs-on: ${{ inputs.platform == 'linux' && 'ubuntu-24.04' || 'windows-2025-vs2026' }}
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: 3
@@ -21,18 +26,28 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install 1.92.0 --profile minimal
+      - name: Test shared memory
+        run: cargo test --locked -p page-protocol
+      - name: Build and verify Linux package
+        if: runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          scripts/ci-linux.sh 2>&1 | tee "$RUNNER_TEMP/linux.log" || {
+            tail -25 "$RUNNER_TEMP/linux.log" | cut -c1-500 | sed 's/^/::error::/'
+            exit 1
+          }
       - name: Prepare OBS 32.2.2 SDK and runtime
+        if: runner.os == 'Windows'
         run: |
           try { ./scripts/obs-sdk.ps1 -Root "$env:RUNNER_TEMP/sdk" }
           catch { Write-Output "::error::$_ $($_.ScriptStackTrace)"; throw }
-      - name: Test shared memory and build plugin
-        run: |
-          rustup toolchain install 1.92.0 --profile minimal
-          if ($LASTEXITCODE) { throw 'Rust installation failed' }
-          cargo test --locked -p page-protocol
-          if ($LASTEXITCODE) { throw 'IPC tests failed' }
-          ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
+      - name: Build Windows ZIP
+        if: runner.os == 'Windows'
+        run: ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
       - name: Verify packaged DLL and renderer
+        if: runner.os == 'Windows'
         shell: python
         run: |
           import ctypes, os, pathlib, subprocess, zipfile
@@ -48,7 +63,8 @@ jobs:
               assert dll.obs_module_load and dll.obs_module_set_pointer
           subprocess.run([install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'],
                          input=b'', check=True, timeout=30, cwd=root)
-      - name: Attach ZIP to the existing draft
+      - name: Attach verified package to the existing draft
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           DRAFT_ID: ${{ inputs.draft_id }}
@@ -56,5 +72,6 @@ jobs:
           if ($env:DRAFT_ID -notmatch '^[0-9]+$') { throw 'Expected a numeric release ID' }
           $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:DRAFT_ID" | ConvertFrom-Json
           if (!$release.draft) { throw 'Target must be an existing draft' }
-          gh release upload $release.tag_name target/obs-rust-page-win64.zip
+          $package = if ($IsWindows) { 'target/obs-rust-page-win64.zip' } else { 'target/obs-rust-page-linux-x86_64.tar.gz' }
+          gh release upload $release.tag_name $package
           if ($LASTEXITCODE) { throw 'Draft upload failed' }
