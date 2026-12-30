@@ -1,6 +1,14 @@
 # Run in a Developer PowerShell (x64) with a built OBS 32.2.2 libobs target.
 param([Parameter(Mandatory)][string]$ObsSource, [string]$ObsBuild)
 $ErrorActionPreference = 'Stop'
+# Bindgen uses clang.exe to find headers and libclang.dll to parse them.
+# A VS developer shell may put an incompatible copy of clang first on PATH.
+if (!$env:LIBCLANG_PATH) { $env:LIBCLANG_PATH = "$env:ProgramFiles\LLVM\bin" }
+$env:CLANG_PATH = (Resolve-Path "$env:LIBCLANG_PATH/clang.exe").Path
+if (!(Test-Path "$env:LIBCLANG_PATH/libclang.dll")) { throw 'Matching libclang.dll is missing' }
+$env:PATH = "$env:LIBCLANG_PATH;$env:PATH"
+& $env:CLANG_PATH --version
+if ($LASTEXITCODE) { throw 'Could not start Clang' }
 if (!$ObsBuild) { $ObsBuild = Join-Path $ObsSource 'build_x64' }
 $env:OBS_INCLUDE_DIR = (Resolve-Path "$ObsSource/libobs").Path
 $env:OBS_CONFIG_DIR = (Resolve-Path "$ObsBuild/config").Path
@@ -16,7 +24,7 @@ try {
     if ($LASTEXITCODE) {
         if ($env:GITHUB_ACTIONS) {
             $log = Get-Content target/build.log
-            [array]$errors = $log | Where-Object { $_ -match 'error[: \[]|failed to|panicked at|not found' } | Select-Object -First 12
+            [array]$errors = $log | Where-Object { $_ -match 'error:|error [A-Z]|error\[|failed to|panicked at|not found' } | Select-Object -First 12
             $summary = ($errors + @($log | Select-Object -Last 12)) -join '%0A'
             Write-Output "::error::$($summary.Substring(0, [Math]::Min(12000, $summary.Length)))"
         }

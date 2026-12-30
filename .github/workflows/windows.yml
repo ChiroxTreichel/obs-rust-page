@@ -44,13 +44,16 @@ jobs:
           try { ./scripts/obs-sdk.ps1 -Root "$env:RUNNER_TEMP/sdk" }
           catch { Write-Output "::error::$_ $($_.ScriptStackTrace)"; throw }
           if (!$env:VCINSTALLDIR -or !$env:WindowsSdkDir) { throw 'MSVC or Windows SDK is missing' }
-          $env:LIBCLANG_PATH = "$env:ProgramFiles/LLVM/bin"
           ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
       - name: Verify packaged DLL and renderer
         if: runner.os == 'Windows'
         shell: python
         run: |
-          import ctypes, os, pathlib, subprocess, zipfile
+          import ctypes, os, pathlib, subprocess, sys, zipfile
+          def report_error(kind, error, traceback):
+              print(f"::error::{kind.__name__} at line {traceback.tb_lineno} - {error}")
+              sys.__excepthook__(kind, error, traceback)
+          sys.excepthook = report_error
           root = pathlib.Path(os.environ['RUNNER_TEMP'])
           install = root / 'sdk/runtime'
           with zipfile.ZipFile('target/obs-rust-page-win64.zip') as archive:
