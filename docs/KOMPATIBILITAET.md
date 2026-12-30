@@ -5,7 +5,7 @@ Die Webtests liefen unter Debian 13 x86_64 mit X11/Xvfb, Mesa llvmpipe und Servo
 | Bereich | Ergebnis |
 | --- | --- |
 | OBS 32.2.2 | Modul geladen, zwei Quellen erstellt, Eigenschaften, Breite, Höhe, Vorschau, Aktivierung, Entladen, Wiederanzeigen, Änderung der Breite und Zerstörung mit libobs geprüft |
-| Windows 11 / MSVC | Nativ mit MSVC gebaut, Shared Memory getestet, entpackte DLL mit OBS 32.2.2 geladen und Renderer mit leerer Eingabe gestartet. Bildausgabe, Portable-Profile und D3D11 auf Windows 11 offen |
+| Windows 11 / MSVC | Nativ mit MSVC gebaut, Shared Memory getestet, entpackte DLL mit OBS 32.2.2 geladen und Renderer mit leerer Eingabe gestartet. Audiobackend separat ohne Grafikfenster geprüft. Browser mit OBS-Tonausgabe, Portable-Profile und D3D11 auf Windows 11 offen |
 | Linux | Release-Archiv auf Ubuntu 24.04 und Debian 13 mit OpenGL-Offscreen und Software-Kontext über libobs geprüft. OBS-Desktop, Wayland und echte GPU offen |
 | HTML, CSS, DOM, JavaScript | Lokales HTML, HTTP, DOM-Änderung per Klick und Tastatur sowie benutzerdefiniertes CSS geprüft |
 | Grid, Flexbox, Variablen | Position der Grid-Testfelder, berechnetes display und CSS-Variable geprüft |
@@ -25,6 +25,10 @@ Die Webtests liefen unter Debian 13 x86_64 mit X11/Xvfb, Mesa llvmpipe und Servo
 | HTML Audio und Web Audio | Getrennte Stereotests mit `new Audio()`, `decodeAudioData` und `AudioBufferSourceNode`. Ausgabe in libobs mit 44,1 und 48 kHz getestet. Anbieter, komplexe Effekte und dauerhafte A/V-Synchronität offen |
 | WAV, MP3, Ogg/Vorbis, FLAC, M4A/AAC | Kurze, lokal per HTTP geladene Stereodateien über beide Pfade auf Linux getestet. Andere Container oder Profile desselben Codecs können abweichen |
 | Opus, WebM, VP8, VP9, H.264, AV1 | Keine Wiedergabe dieser Formate. Kein Videodecoder und keine hardwarebeschleunigte Videowiedergabe |
+
+## Windows-Grafiktreiber
+
+Die WGL-Implementierung von Surfman 0.14 verwendet für den [Software-Adapter](https://docs.rs/crate/surfman/0.14.0/source/src/wgl/connection.rs) den energiesparenden Adapter. Beim [Erstellen des Geräts](https://docs.rs/crate/surfman/0.14.0/source/src/wgl/device.rs) braucht sie `WGL_NV_DX_interop` und ein D3D11-Hardwaregerät. Der CPU-Transfer des Plugins betrifft nur die Weitergabe des fertigen Bilds an OBS. Er ersetzt diese Treibervoraussetzungen für den Browser nicht.
 
 ## Medienentscheidung
 

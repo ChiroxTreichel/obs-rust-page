@@ -21,6 +21,8 @@ data/obs-plugins/obs-rust-page/rust-page-renderer.exe
 
 Die Windows-Alpha ist unsigniert. Falls Windows eine fehlende Datei wie `VCRUNTIME140_1.dll` meldet, das [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) installieren. Die Datei `obs-browser-page.exe` gehört zur CEF-Quelle. Sie darf weder entfernt noch umbenannt werden.
 
+Die Windows-Version braucht einen Grafiktreiber mit `WGL_NV_DX_interop`. Das gilt bei Servo 0.9 auch für den Software-Kontext. Wenn Version 0.1 bereits ein Bild liefert, für den ersten Test denselben Grafikmodus verwenden. [Details zum Windows-Test](docs/TESTS.md)
+
 ### Linux x86_64
 
 **`obs-rust-page-linux-x86_64.tar.gz`** herunterladen. Bei einer nativen OBS-Installation im Downloadverzeichnis ausführen.

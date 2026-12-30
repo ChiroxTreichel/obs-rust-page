@@ -26,6 +26,10 @@ Das [Linux-Paket aus Commit 2e53f37](https://github.com/ChiroxTreichel/obs-rust-
 | OpenGL, 48 kHz | 0 | 0,08390 | 0,16781 | 0 |
 | Software-Kontext, 44,1 kHz | 0 | 0,08368 | 0,16737 | 0 |
 
+Das [Windows-Paket aus Commit d66f581](https://github.com/ChiroxTreichel/obs-rust-page/actions/runs/52827639233) wurde mit MSVC für x64 gebaut. Der Test lud die entpackte DLL mit OBS 32.2.2, prüfte die Modulversion und startete den Renderer mit leerer Eingabe. In einem separaten Test dekodierte der HTML-Player ein WAV-Signal links und mischte es mit einem Web-Audio-Block rechts. Die Prüfung umfasst die Kanaltrennung, das Paketformat und das erneute Abspielen nach dem Zurücksetzen. Die heruntergeladene DLL importiert `obs_source_output_audio` und `obs_source_set_audio_active`.
+
+Der erste Windows-Versuch mit der HTML-Seite lief in ein Zeitlimit. Die nachfolgende Treiberprüfung ergab OpenGL 1.1.0 ohne `WGL_NV_DX_interop`. Der Build-Rechner konnte damit keine Servo-WebView erstellen. Auf solchen Systemen meldet der Workflow die fehlende Voraussetzung und führt den unabhängigen Audiotest aus. Auf unterstützten Systemen bleibt der Test mit der HTML-Seite verpflichtend. Der vollständige Weg von der Seite bis zum OBS-Mixer unter Windows bleibt auf einem Desktop mit geeignetem Grafiktreiber zu prüfen. Dafür die [Anleitung zum Umstieg](UMSTIEG.md) verwenden.
+
 ## Installationspakete der ersten Alpha
 
 - Linux x86_64. Der Ubuntu-24.04-Runner hat das entpackte Release-Archiv mit dem offiziellen OBS-Paket 32.2.2 in beiden Kontextvarianten geprüft. Dasselbe Archiv wurde nach dem Download unter Debian 13 mit libobs 32.2.2 in einem Pfad mit Leerzeichen erneut getestet. Beide Varianten bestanden.
