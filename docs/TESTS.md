@@ -4,6 +4,11 @@
 
 `scripts/smoke.sh` lädt das kompilierte Plugin mit obs_open_module und obs_init_module, richtet eine echte OpenGL-Ausgabe ein und liest die Testtextur über eine Staging Surface zurück. Diese zusätzliche Messkopie gehört nur zum Test. Erwartete Werte aus tests/pages/probe.html bei 256 × 128 waren oben RGBA (128, 0, 0, 128), unten Alpha 0. Ein Linksklick auf A ergab Grün, die Taste „ö“ Blau. B blieb rot. Nach Entladen und Anzeigen war A wieder rot. Neue Breite 320 und CSS-Override ergaben Blau. Beide GL-Kontextvarianten bestanden. Das als Plugin-Verzeichnis verpackte Debug-Modul wurde ebenfalls mit seinem beiliegenden Renderer geladen.
 
+## Installationspakete der ersten Alpha
+
+- Linux x86_64. Der Ubuntu-24.04-Runner hat das entpackte Release-Archiv mit dem offiziellen OBS-Paket 32.2.2 in beiden Kontextvarianten geprüft. Dasselbe Archiv wurde nach dem Download unter Debian 13 mit libobs 32.2.2 in einem Pfad mit Leerzeichen erneut getestet. Beide Varianten bestanden.
+- Windows x64. Der Windows-Server-2022-Runner hat die IPC-Tests ausgeführt, das ZIP in eine entpackte offizielle OBS-Distribution 32.2.2 extrahiert und die Plugin-DLL mit den OBS-Laufzeitbibliotheken geladen. Der Test prüft die Modulversion, den Namen und das Vorhandensein der Einstiegspunkte. Er startet den Renderer mit geschlossener Eingabe, um fehlende Laufzeitbibliotheken zu erkennen. Dabei werden weder das OBS-Frontend noch eine Webseite gestartet. Die Grafikabnahme auf Windows 11 bleibt offen.
+
 ## Renderer mit lokalen Testseiten
 
 Nach `cargo build --locked --workspace` die Python-Pakete aus tests/requirements.txt in einer virtuellen Umgebung installieren. In der eingerichteten Cloud sind sie über `. /workspace/rust-page-env.sh` verfügbar.

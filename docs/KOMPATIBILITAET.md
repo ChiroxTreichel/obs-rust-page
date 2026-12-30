@@ -1,12 +1,12 @@
 # Kompatibilität des Prototyps
 
-Testergebnisse gelten für Debian 13 x86_64, X11/Xvfb, Mesa llvmpipe und Servo 0.9.0. „Geprüft“ bezeichnet die genannte Einzelprobe. Es ist keine Aussage über vollständige Standardkonformität.
+Die Webtests liefen unter Debian 13 x86_64 mit X11/Xvfb, Mesa llvmpipe und Servo 0.9.0. „Geprüft“ bezeichnet die genannte Einzelprobe. Es ist keine Aussage über vollständige Standardkonformität.
 
 | Bereich | Ergebnis |
 | --- | --- |
 | OBS 32.2.2 | Modul geladen, zwei Quellen erstellt, Eigenschaften, Breite, Höhe, Vorschau, Aktivierung, Entladen, Wiederanzeigen, Änderung der Breite und Zerstörung mit libobs geprüft |
-| Windows 11 / MSVC | IPC-Code für x86_64-pc-windows-msvc geprüft, Plugin gegen Windows-GNU quergeprüft, Interop-C mit Clang und MinGW-Headern syntaktisch geprüft. Kein nativer Windows-Link-, Portable- oder D3D11-Test |
-| Linux | OpenGL-Offscreen und Software-Kontext mit CPU-Transfer über libobs geprüft. OBS-Desktop, Wayland und echte GPU offen |
+| Windows 11 / MSVC | Nativ mit MSVC gebaut, Shared Memory getestet, entpackte DLL mit OBS 32.2.2 geladen und Renderer mit leerer Eingabe gestartet. Bildausgabe, Portable-Profile und D3D11 auf Windows 11 offen |
+| Linux | Release-Archiv auf Ubuntu 24.04 und Debian 13 mit OpenGL-Offscreen und Software-Kontext über libobs geprüft. OBS-Desktop, Wayland und echte GPU offen |
 | HTML, CSS, DOM, JavaScript | Lokales HTML, HTTP, DOM-Änderung per Klick und Tastatur sowie benutzerdefiniertes CSS geprüft |
 | Grid, Flexbox, Variablen | Position der Grid-Testfelder, berechnetes display und CSS-Variable geprüft |
 | Animation | requestAnimationFrame und laufende JS-Transformation mit Framezähler geprüft. CSS-Animation, Transition, SVG-Animation und komplexes Timing offen |

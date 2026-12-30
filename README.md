@@ -2,46 +2,36 @@
 
 **Rust Browser** ist eine native OBS-Videoquelle mit Servo 0.9.0. In OBS unter **Quellen → + → Rust Browser** eine URL eintragen oder eine lokale HTML-Datei auswählen. Rechtsklick → **Interagieren** leitet Eingaben weiter. Der Renderer startet automatisch. Die bisherige Quelle „Browser“ und bestehende Szenen bleiben unverändert.
 
-**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Der experimentelle Windows-Pfad mit D3D11 braucht noch einen nativen Build- und Hardwaretest. Audio, Video und vollständige OBS-JavaScript-Steuerung fehlen. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
+**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Unter Windows wurden die DLL mit den OBS-Bibliotheken geladen und der Renderer gestartet. Das Bild in OBS unter Windows und der experimentelle D3D11-Pfad sind noch ungeprüft. Audio, Video und vollständige OBS-JavaScript-Steuerung fehlen. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
 
-## Installation
+## Download und Installation
 
-OBS beenden. Beide Dateien immer aus demselben Build installieren. Eine alte Version zuvor sichern.
+Fertige Pakete sind für berechtigte Konten in [GitHub Releases](https://github.com/ChiroxTreichel/obs-rust-page/releases) unter **Assets** zu finden. Entwürfe sehen nur angemeldete Personen mit Schreibzugriff. **Code → Download ZIP** enthält ausschließlich den Quellcode. Für die fertigen Pakete werden weder Rust noch Visual Studio benötigt.
+
+Vor der Installation OBS schließen und eine vorhandene Plugin-Version sichern. Immer Modul und Renderer aus demselben Paket verwenden.
 
 ### Windows 11 x64 und Portable Mode
 
-Im Repository steht ein manuell auslösbarer GitHub-Actions-Workflow **Build portable Windows plugin** bereit. Er soll das ZIP als Artefakt ausgeben. Der Workflow ist hier noch nicht gelaufen. Alternativ lokal mit Visual Studio 2026, C++ x64, Windows SDK 10.0.26100.0, ATL, CMake mit VS-2026-Unterstützung, LLVM/Clang, Python, Git und Rust/MSVC 1.92 bauen. Für abweichende SDK-Versionen das passende OBS-Buildverzeichnis angeben.
-
-In Developer PowerShell im Projektordner ausführen. Der Klon ist nur das SDK für den Build.
-
-```powershell
-git clone --branch 32.2.2 --depth 1 https://github.com/obsproject/obs-studio.git ../obs-sdk
-Push-Location ../obs-sdk
-cmake --preset windows-x64 -DENABLE_FRONTEND=OFF -DENABLE_PLUGINS=OFF -DENABLE_SCRIPTING=OFF -DENABLE_BROWSER=OFF
-cmake --build build_x64 --config Release --target libobs
-Pop-Location
-./scripts/windows.ps1 -ObsSource ../obs-sdk
-```
-
-Den Inhalt von `target/obs-rust-page-win64.zip` in den OBS-Stammordner kopieren. Für den portablen Betrieb dieselbe portable OBS-Installation starten.
+**`obs-rust-page-win64.zip`** entpacken. Die Ordner `obs-plugins` und `data` mit dem OBS-Stammordner zusammenführen. Dort liegt auch der Unterordner `bin`. Bei einer Standardinstallation ist das meist `C:\Program Files\obs-studio`, bei Portable OBS der entpackte OBS-Ordner. Die beiden Dateien müssen anschließend hier liegen.
 
 ```text
 obs-plugins/64bit/obs-rust-page.dll
 data/obs-plugins/obs-rust-page/rust-page-renderer.exe
 ```
 
-Die Datei `obs-browser-page.exe` gehört zur CEF-Quelle. Sie darf weder entfernt noch umbenannt werden.
+Die Windows-Alpha ist unsigniert. Falls Windows eine fehlende Datei wie `VCRUNTIME140_1.dll` meldet, das [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) installieren. Die Datei `obs-browser-page.exe` gehört zur CEF-Quelle. Sie darf weder entfernt noch umbenannt werden.
 
 ### Linux x86_64
 
-Erforderlich sind Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe. Für die X11-Tests sind zusätzlich X11-Header, Xvfb und xauth nötig. Die Debian-13-Standardpakete für OBS 30 erfüllen diese Versionsvorgabe nicht. In der Cloud zuerst `. /workspace/rust-page-env.sh` laden.
+**`obs-rust-page-linux-x86_64.tar.gz`** herunterladen. Bei einer nativen OBS-Installation im Downloadverzeichnis ausführen.
 
 ```bash
-pkg-config --modversion libobs
-scripts/linux.sh release
+plugins="${XDG_CONFIG_HOME:-$HOME/.config}/obs-studio/plugins"
+mkdir -p "$plugins"
+tar -xzf obs-rust-page-linux-x86_64.tar.gz -C "$plugins"
 ```
 
-Das Archiv `target/obs-rust-page-linux-x86_64.tar.gz` in den persönlichen Plugin-Ordner entpacken. Der Standard bei einer regulären Linux-Installation ist `~/.config/obs-studio/plugins/`. Die endgültigen relativen Pfade sind `obs-rust-page/bin/64bit/obs-rust-page.so` und `obs-rust-page/data/rust-page-renderer`. Ausführungsrecht des Renderers erhalten. Flatpak und Wayland sind ungetestet. Mit `scripts/linux.sh debug` entsteht am gleichen Ort ein Entwicklungspaket.
+Im persönlichen Plugin-Verzeichnis liegen anschließend `obs-rust-page/bin/64bit/obs-rust-page.so` und `obs-rust-page/data/rust-page-renderer`. Das Ausführungsrecht des Renderers erhalten. Flatpak und Wayland sind ungetestet.
 
 ## Einstellungen und Datenschutz
 
@@ -54,6 +44,31 @@ Das Archiv `target/obs-rust-page-linux-x86_64.tar.gz` in den persönlichen Plugi
 - Über **Diagnose** im OBS-Protokoll den tatsächlich benutzten Transfer prüfen. Bei leerem Bild zuerst den Datenordner, den Renderer, die Adresse und unter Linux den freien Platz in `/dev/shm` prüfen.
 
 ## Entwicklung
+
+### Pakete für einen Release-Entwurf
+
+Der Workflow [Build OBS plugin for a release draft](.github/workflows/windows.yml) erstellt ein Paket pro manuellem Lauf. Er erwartet die Plattform und die numerische ID eines bereits angelegten Release-Entwurfs im Repository. Die ID steht in der GitHub-API unter `repos/{owner}/{repo}/releases`. Der Workflow prüft den Entwurfsstatus vor dem Hochladen. Er veröffentlicht den Entwurf nicht und erzeugt keine separaten Actions-Artefakte. Gleichnamige Dateien werden nicht überschrieben.
+
+### Lokal bauen
+
+Unter Windows mit Visual Studio 2022, C++ x64, Windows SDK, CMake, LLVM/Clang, Python, Git und Rust/MSVC 1.92 in PowerShell im Projektordner ausführen. Die SDK-Vorbereitung lädt den OBS-Quellcode und die offizielle Windows-Version 32.2.2, prüft Commit und SHA-256 und erzeugt die Importbibliothek aus den Exporten von `obs.dll`. Als Ziel ein neues temporäres Verzeichnis verwenden.
+
+```powershell
+$sdk = Join-Path $env:TEMP ("rust-page-" + [guid]::NewGuid())
+./scripts/obs-sdk.ps1 -Root $sdk
+./scripts/windows.ps1 -ObsSource "$sdk/obs"
+```
+
+Unter Linux sind Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe erforderlich. Für X11-Tests zusätzlich X11-Header, Xvfb und xauth installieren. In der eingerichteten Cloud zuerst `. /workspace/rust-page-env.sh` laden.
+
+```bash
+pkg-config --modversion libobs
+scripts/linux.sh release
+```
+
+Beide Skripte legen die Pakete in `target/` ab. Der CI-Build verwendet das Release-Profil mit Optimierungsstufe 1 und 64 Codegen-Units.
+
+### Tests
 
 ```bash
 cargo build --locked --workspace
