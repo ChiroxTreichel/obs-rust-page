@@ -1,7 +1,13 @@
 name: Build portable Windows plugin
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      draft_id:
+        description: Numeric ID of an existing release draft
+        required: true
+        type: string
 permissions:
-  contents: read
+  contents: write
 jobs:
   portable:
     runs-on: windows-2025-vs2026
@@ -42,9 +48,13 @@ jobs:
               assert dll.obs_module_load and dll.obs_module_set_pointer
           subprocess.run([install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'],
                          input=b'', check=True, timeout=30, cwd=root)
-      - uses: actions/upload-artifact@v7
-        with:
-          name: obs-rust-page-win64
-          path: target/obs-rust-page-win64.zip
-          if-no-files-found: error
-          archive: false
+      - name: Attach ZIP to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.draft_id }}
+        run: |
+          if ($env:DRAFT_ID -notmatch '^[0-9]+$') { throw 'Expected a numeric release ID' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/$env:DRAFT_ID" | ConvertFrom-Json
+          if (!$release.draft) { throw 'Target must be an existing draft' }
+          gh release upload $release.tag_name target/obs-rust-page-win64.zip
+          if ($LASTEXITCODE) { throw 'Draft upload failed' }

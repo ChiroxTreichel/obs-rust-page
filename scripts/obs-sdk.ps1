@@ -18,16 +18,17 @@ New-Item -ItemType Directory -Force $runtime | Out-Null
 tar.exe -xf $archive -C $runtime
 if ($LASTEXITCODE) { throw 'Cannot extract OBS' }
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-$msvc = Get-ChildItem "$vs/VC/Tools/MSVC" -Directory | Sort-Object Name -Descending |
-    Where-Object { Test-Path "$_/bin/Hostx64/x64/dumpbin.exe" } | Select-Object -First 1
-if (!$msvc) { throw 'MSVC x64 tools not found' }
-$bin = "$msvc/bin/Hostx64/x64"
-$exports = & "$bin/dumpbin.exe" /nologo /exports "$runtime/bin/64bit/obs.dll" |
-    ForEach-Object { if ($_ -match '^\s*\d+\s+\w+\s+\w+\s+(\w+)\s*$') { $Matches[1] } }
-if ($LASTEXITCODE -or $exports -notcontains 'obs_register_source_s') { throw 'Cannot read OBS exports' }
+& "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+$symbols = dumpbin.exe /nologo /exports "$runtime/bin/64bit/obs.dll"
+$exports = $symbols | ForEach-Object {
+    if ($_ -match '^\s*\d+\s+\w+\s+\w+\s+(\w+)\b') { $Matches[1] }
+}
+if ($LASTEXITCODE -or $exports -notcontains 'obs_register_source_s') {
+    throw "Cannot read OBS exports ($LASTEXITCODE): $($symbols | Select-Object -First 23)"
+}
 $lib = (New-Item -ItemType Directory -Force "$build/libobs/Release").FullName
 @('LIBRARY obs.dll', 'EXPORTS') + $exports | Set-Content -Encoding ascii "$lib/obs.def"
-& "$bin/lib.exe" /nologo /machine:x64 "/def:$lib/obs.def" "/out:$lib/obs.lib"
+lib.exe /nologo /machine:x64 "/def:$lib/obs.def" "/out:$lib/obs.lib"
 if ($LASTEXITCODE) { throw 'Import library generation failed' }
 
 # Only the version and Windows path values from the SDK template are needed.
