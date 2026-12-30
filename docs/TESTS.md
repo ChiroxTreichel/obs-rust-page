@@ -4,6 +4,19 @@
 
 `scripts/smoke.sh` lädt das kompilierte Plugin mit obs_open_module und obs_init_module, richtet eine echte OpenGL-Ausgabe ein und liest die Testtextur über eine Staging Surface zurück. Diese zusätzliche Messkopie gehört nur zum Test. Erwartete Werte aus tests/pages/probe.html bei 256 × 128 waren oben RGBA (128, 0, 0, 128), unten Alpha 0. Ein Linksklick auf A ergab Grün, die Taste „ö“ Blau. B blieb rot. Nach Entladen und Anzeigen war A wieder rot. Neue Breite 320 und CSS-Override ergaben Blau. Beide GL-Kontextvarianten bestanden. Das als Plugin-Verzeichnis verpackte Debug-Modul wurde ebenfalls mit seinem beiliegenden Renderer geladen.
 
+## Alert-Ton ab Version 0.2
+
+`tests/pages/audio.html` erzeugt drei kurze Prüfimpulse. Links spielt dasselbe HTML-Audioelement nach dem ersten `ended`-Ereignis erneut über `play()` ab. Rechts folgt ein Impuls aus einem Web-Audio-Kontext mit `decodeAudioData`. Im Linux-Test verbindet `tests/smoke.c` die Quelle mit der Programmausgabe. Der Test misst die Eingangsdaten an der Quelle und die tatsächliche OBS-Ausgabe auf zwei Spuren. Nur die gewählte Spur darf Audio führen. Bei erneutem Laden mit der Spurenmaske 0 müssen am Eingang wieder beide Kanäle ankommen, während die Ausgabe stumm bleibt. Die zweite Quelle muss durchgehend stumm bleiben.
+
+Bei den lokalen Release-Tests mit libobs 32.2.2 bestanden beide Konfigurationen, OpenGL mit 48 kHz und Software-Kontext mit 44,1 kHz. Die Tests stellen keine Verbindung zu einem echten Streamingdienst her.
+
+```bash
+xvfb-run -a python3 tests/audio.py target/release/rust-page-renderer
+PYTHONDONTWRITEBYTECODE=1 xvfb-run -a python3 tests/audio_formats.py target/release/rust-page-renderer
+```
+
+Der zweite Test braucht FFmpeg zum Erzeugen temporärer Testdateien. Er prüft beide Audiopfade für WAV, MP3, Ogg/Vorbis, FLAC und M4A/AAC über einen lokalen HTTP-Server. Er misst die Pakete vor der Übergabe an das Plugin. FFmpeg wird für den Betrieb des Plugins nicht benötigt.
+
 ## Installationspakete der ersten Alpha
 
 - Linux x86_64. Der Ubuntu-24.04-Runner hat das entpackte Release-Archiv mit dem offiziellen OBS-Paket 32.2.2 in beiden Kontextvarianten geprüft. Dasselbe Archiv wurde nach dem Download unter Debian 13 mit libobs 32.2.2 in einem Pfad mit Leerzeichen erneut getestet. Beide Varianten bestanden.
@@ -11,7 +24,7 @@
 
 ## Renderer mit lokalen Testseiten
 
-Nach `cargo build --locked --workspace` die Python-Pakete aus tests/requirements.txt in einer virtuellen Umgebung installieren. In der eingerichteten Cloud sind sie über `. /workspace/rust-page-env.sh` verfügbar.
+Nach `scripts/linux.sh debug` die Python-Pakete aus tests/requirements.txt in einer virtuellen Umgebung installieren. In der eingerichteten Cloud sind sie über `. /workspace/rust-page-env.sh` verfügbar.
 
 ```bash
 python3 tests/serve.py

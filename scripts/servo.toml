@@ -1,0 +1,2 @@
+# Used only by the packaging scripts, after prepare-servo.py.
+paths = ["target/servo-script-replay"]

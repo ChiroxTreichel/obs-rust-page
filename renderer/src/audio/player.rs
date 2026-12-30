@@ -68,6 +68,11 @@ impl Track for Mutex<Playback> {
         let Some(clip) = &p.clip else { return };
         let rate = clip.rate as f64;
         let end = clip.frames.len() as f64;
+        // Servo pauses at EOS or seeks back to the start for a loop.
+        // Wait for that decision without sending another EOS event.
+        if p.position >= end {
+            return;
+        }
         let step = p.speed * rate / RATE as f64;
         let gain = if p.muted || !p.enabled { 0. } else { p.gain };
         let mut position = p.position;
@@ -96,12 +101,14 @@ impl Track for Mutex<Playback> {
         }
         p.position = position.min(end);
         if p.report_in == 0 || position >= end {
-            p.event(Event::PositionChanged(p.position / rate));
+            // Match the nanosecond precision of Metadata::duration. Servo
+            // compares these values when deciding to restart on play().
+            let seconds = Duration::from_secs_f64(p.position / rate).as_secs_f64();
+            p.event(Event::PositionChanged(seconds));
             p.report_in = 10;
         }
         p.report_in -= 1;
         if position >= end {
-            p.playing = false;
             p.event(Event::EndOfStream);
         }
     }

@@ -1,8 +1,8 @@
 # obs-rust-page
 
-**Rust Browser** ist eine native OBS-Videoquelle mit Servo 0.9.0. In OBS unter **Quellen → + → Rust Browser** eine URL eintragen oder eine lokale HTML-Datei auswählen. Rechtsklick → **Interagieren** leitet Eingaben weiter. Der Renderer startet automatisch. Die bisherige Quelle „Browser“ und bestehende Szenen bleiben unverändert.
+**Rust Browser** ist eine native OBS-Quelle mit Servo 0.9.0. In OBS unter **Quellen → + → Rust Browser** eine URL eintragen oder eine lokale HTML-Datei auswählen. Rechtsklick → **Interagieren** leitet Eingaben weiter. Der Renderer startet automatisch. Die bisherige Quelle „Browser“ und bestehende Szenen bleiben unverändert.
 
-**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Unter Windows wurden die DLL mit den OBS-Bibliotheken geladen und der Renderer gestartet. Das Bild in OBS unter Windows und der experimentelle D3D11-Pfad sind noch ungeprüft. Audio, Video und vollständige OBS-JavaScript-Steuerung fehlen. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
+**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Unter Windows wurden die DLL mit den OBS-Bibliotheken geladen und der Renderer gestartet. Das Bild in OBS unter Windows und der experimentelle D3D11-Pfad sind noch ungeprüft. Version 0.2 gibt kurze Alert-Töne optional an den OBS-Mixer aus. Video und vollständige OBS-JavaScript-Steuerung fehlen. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
 
 ## Download und Installation
 
@@ -33,6 +33,14 @@ tar -xzf obs-rust-page-linux-x86_64.tar.gz -C "$plugins"
 
 Im persönlichen Plugin-Verzeichnis liegen anschließend `obs-rust-page/bin/64bit/obs-rust-page.so` und `obs-rust-page/data/rust-page-renderer`. Das Ausführungsrecht des Renderers erhalten. Flatpak und Wayland sind ungetestet.
 
+## Alert-Ton ab Version 0.2
+
+In den Eigenschaften der Quelle **Audio über OBS steuern** aktivieren. Für bestehende und neue Quellen ist die Option zunächst aus. Bei aktivierter Option verwendet jede Audioquelle einen eigenen Prozess und ein eigenes Profil. Das erfordert mehr Speicher und eventuell eine erneute Anmeldung. Stumme Overlays können weiterhin einen Renderer teilen.
+
+Unter **Erweiterte Audioeigenschaften** die verwendete Stream- oder Aufnahmespur prüfen. Alte Quellen können mit **null Spuren** gespeichert sein. Das Plugin ändert vorhandene Spurzuweisungen und Stummschaltungen nicht. Nur die aktive Programmausgabe liefert Ton. Zum Mithören zusätzlich das OBS-Monitoring konfigurieren.
+
+Kurze WAV-, MP3-, Ogg/Vorbis-, FLAC- und M4A/AAC-Testdateien wurden unter Linux wiedergegeben. Der Renderer lädt jeden Clip vollständig. Pro Clip gelten maximal 16 MiB Eingabedaten, 120 Sekunden und 5,76 Millionen Sampleframes. WebM, Opus, Video und Livestreams werden nicht unterstützt. [Anleitung zum Umstieg, Test-Alert und Einstellungszuordnung](docs/UMSTIEG.md)
+
 ## Einstellungen und Datenschutz
 
 - Die URL darf HTTP oder HTTPS verwenden. Für lokale Inhalte einen eigenen Ordner mit HTML und zugehörigen Assets auswählen. Nur vertrauenswürdige lokale Overlays einsetzen. Die Ordnerprüfung im Embedder ersetzt keine Betriebssystem-Sandbox.
@@ -59,19 +67,19 @@ $sdk = Join-Path $env:TEMP ("rust-page-" + [guid]::NewGuid())
 ./scripts/windows.ps1 -ObsSource "$sdk/obs"
 ```
 
-Unter Linux sind Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe erforderlich. Für X11-Tests zusätzlich X11-Header, Xvfb und xauth installieren. In der eingerichteten Cloud zuerst `. /workspace/rust-page-env.sh` laden.
+Unter Linux sind Python 3.8 oder neuer, Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe erforderlich. Für X11-Tests zusätzlich X11-Header, Xvfb und xauth installieren. In der eingerichteten Cloud zuerst `. /workspace/rust-page-env.sh` laden.
 
 ```bash
 pkg-config --modversion libobs
 scripts/linux.sh release
 ```
 
-Beide Skripte legen die Pakete in `target/` ab. Der CI-Build verwendet das Release-Profil mit Optimierungsstufe 1 und 64 Codegen-Units.
+Beide Skripte legen die Pakete in `target/` ab. [prepare-servo.py](scripts/prepare-servo.py) korrigiert die Wiedergabebereitschaft beim erneuten Abspielen desselben HTML-Audioelements in einer lokalen Kopie von [servo-script 0.9.0](https://crates.io/crates/servo-script/0.9.0) unter [MPL 2.0](https://mozilla.org/MPL/2.0/). Die Cargo-Registry bleibt unverändert. Ein direktes `cargo build` ohne `--config scripts/servo.toml` verwendet Servo ohne diese Korrektur. Der CI-Build verwendet das Release-Profil mit Optimierungsstufe 1 und 64 Codegen-Units.
 
 ### Tests
 
 ```bash
-cargo build --locked --workspace
+scripts/linux.sh debug
 cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
 xvfb-run -a scripts/smoke.sh

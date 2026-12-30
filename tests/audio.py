@@ -47,7 +47,7 @@ def run(renderer, address):
                 proc.stdin.flush()
                 started = time.monotonic()
                 for _ in range(120):
-                    if proc.poll() is not None or (time.monotonic() - started > 2 and len(frames) >= 66):
+                    if proc.poll() is not None or (time.monotonic() - started > 2.5 and len(frames) >= 96):
                         break
                     time.sleep(0.1)
                 proc.stdin.write(command('Stop'))
@@ -61,7 +61,7 @@ def run(renderer, address):
             left = sum(l>0.08 and r<0.001 for l,r in frames)
             right = sum(r>0.08 and l<0.001 for l,r in frames)
             print(f'10 ms audio packets: {len(frames)}, left {left}, right {right}')
-            assert 25 <= left <= 33 and 25 <= right <= 34, (left,right)
+            assert 50 <= left <= 66 and 25 <= right <= 34, (left,right)
 
 if __name__ == '__main__':
     run(str(Path(sys.argv[1]).resolve()), sys.argv[2] if len(sys.argv)>2

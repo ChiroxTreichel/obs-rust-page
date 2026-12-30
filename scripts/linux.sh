@@ -3,10 +3,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 profile=${1:-release}
 case $profile in
-    debug) cargo build --locked --workspace ;;
-    release) cargo build --locked --workspace --release ;;
+    debug) flags=() ;;
+    release) flags=(--release) ;;
     *) echo "Use debug or release" >&2; exit 2 ;;
 esac
+python3 scripts/prepare-servo.py "$(rustc -vV | sed -n 's/^host: //p')"
+cargo build --locked --workspace --config scripts/servo.toml "${flags[@]}"
 stage=target/linux/obs-rust-page
 install -Dm755 target/"$profile"/libobs_rust_page.so "$stage/bin/64bit/obs-rust-page.so"
 install -Dm755 target/"$profile"/rust-page-renderer "$stage/data/rust-page-renderer"

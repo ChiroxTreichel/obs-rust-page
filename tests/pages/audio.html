@@ -4,8 +4,8 @@
 <style>body { color:white; background:#123 !important; font:16px sans-serif; padding:16px }</style>
 <div id="status">Audiotest</div>
 <script>
-// Two short, non-musical test pulses, first left via HTML and then right
-// via decodeAudioData. No network, speakers or external fixtures required.
+// Play the same HTML element twice on the left, then use decodeAudioData
+// on the right. No network, speakers or external fixtures required.
 function wav(channel) {
   const count = 6615;
   const bytes = new Uint8Array(44 + count * 4);
@@ -27,7 +27,11 @@ function wav(channel) {
 }
 const text = document.getElementById("status");
 const clip = new Audio();
-clip.onended = () => { text.textContent = "HTML Audio beendet"; };
+let plays = 0;
+clip.onended = () => {
+  if (++plays === 1) setTimeout(() => clip.play(), 200);
+  text.textContent = "HTML Audio links " + plays + "/2";
+};
 clip.onerror = () => { text.textContent = "Fehler HTML Audio"; };
 clip.src = "data:audio/wav;base64," + btoa(String.fromCharCode(...wav(0)));
 clip.play();
@@ -38,6 +42,6 @@ setTimeout(async () => {
   src.connect(ctx.destination);
   await ctx.resume();
   src.start();
-  text.textContent = "Web Audio rechts";
-}, 1100);
+  text.textContent = "HTML Audio links " + plays + "/2 · Web Audio rechts";
+}, 1400);
 </script>

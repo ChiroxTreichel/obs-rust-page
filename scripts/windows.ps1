@@ -20,7 +20,9 @@ $env:OBS_LIB_DIR = $lib.DirectoryName
 Push-Location "$PSScriptRoot/.."
 try {
     New-Item -ItemType Directory -Force target | Out-Null
-    cargo build --locked --release --workspace --target x86_64-pc-windows-msvc 2>&1 | Tee-Object -FilePath target/build.log
+    python scripts/prepare-servo.py x86_64-pc-windows-msvc
+    if ($LASTEXITCODE) { throw 'Could not prepare Servo' }
+    cargo build --locked --release --workspace --config scripts/servo.toml --target x86_64-pc-windows-msvc 2>&1 | Tee-Object -FilePath target/build.log
     if ($LASTEXITCODE) {
         if ($env:GITHUB_ACTIONS) {
             $log = Get-Content target/build.log

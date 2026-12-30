@@ -61,9 +61,19 @@ static void capture(void *data, obs_source_t *owner, const struct audio_data *au
     atomic_fetch_add(&levels->right,right);
 }
 
+static void mix_output(void *param, size_t index, struct audio_data *data)
+{
+    UNUSED_PARAMETER(index);
+    capture(param, NULL, data, false);
+}
+
 static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
 {
-    struct levels signal={0}, silent={0};
+    struct levels signal={0}, silent={0}, enabled={0}, excluded={0};
+    obs_set_output_source(0,a);
+    obs_source_set_audio_mixers(a,1);
+    obs_add_raw_audio_callback(0,NULL,mix_output,&enabled);
+    obs_add_raw_audio_callback(1,NULL,mix_output,&excluded);
     CHECK(!obs_source_audio_active(a));
     CHECK(obs_source_get_output_flags(a) & OBS_SOURCE_AUDIO);
     obs_source_add_audio_capture_callback(a,capture,&signal);
@@ -75,12 +85,34 @@ static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
     obs_data_set_string(d,"file",test);
     free(test);
     obs_source_update(a,d);
-    for (int i=0;i<240 && (signal.left<8000 || signal.right<8000);i++) os_sleep_ms(50);
+    for (int i=0;i<240 && (signal.left<16000 || signal.right<8000);i++) os_sleep_ms(50);
     fprintf(stderr,"Audio samples above threshold L=%u R=%u mixed=%u other=%u/%u\n",
             signal.left,signal.right,signal.mixed,silent.left,silent.right);
     CHECK(obs_source_audio_active(a) && !obs_source_audio_active(b));
-    CHECK(signal.left>=8000 && signal.right>=8000 && signal.mixed==0);
+    CHECK(signal.left>=16000 && signal.right>=8000 && signal.mixed==0);
     CHECK(silent.left==0 && silent.right==0);
+    for (int i=0;i<80 && (enabled.left<14000 || enabled.right<7000);i++) os_sleep_ms(50);
+    fprintf(stderr,"OBS track 1 L=%u R=%u, track 2 L=%u R=%u\n",
+            enabled.left,enabled.right,excluded.left,excluded.right);
+    CHECK(enabled.left>=14000 && enabled.right>=7000);
+    CHECK(!excluded.left && !excluded.right);
+    // Reproduce a video-only source saved with no tracks. The source must
+    // still provide PCM, while the actual program mix must remain silent.
+    os_sleep_ms(500);
+    obs_source_set_audio_mixers(a,0);
+    signal.left=signal.right=enabled.left=enabled.right=0;
+    obs_properties_t *props=obs_source_properties(a);
+    obs_property_button_clicked(obs_properties_get(props,"reload"),a);
+    obs_properties_destroy(props);
+    for (int i=0;i<160 && (signal.left<16000 || signal.right<8000);i++) os_sleep_ms(50);
+    os_sleep_ms(500);
+    fprintf(stderr,"OBS no tracks: incoming %u/%u, output %u/%u\n",
+            signal.left,signal.right,enabled.left,enabled.right);
+    CHECK(signal.left>=16000 && signal.right>=8000);
+    CHECK(!enabled.left && !enabled.right && !excluded.left && !excluded.right);
+    obs_remove_raw_audio_callback(0,mix_output,&enabled);
+    obs_remove_raw_audio_callback(1,mix_output,&excluded);
+    obs_set_output_source(0,NULL);
     obs_source_remove_audio_capture_callback(a,capture,&signal);
     obs_source_remove_audio_capture_callback(b,capture,&silent);
     obs_source_dec_active(b);
