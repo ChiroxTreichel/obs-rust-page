@@ -1,0 +1,36 @@
+name: Build portable Windows plugin
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build OBS SDK
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch 32.2.2 https://github.com/obsproject/obs-studio.git "$env:RUNNER_TEMP/obs"
+          Set-Location "$env:RUNNER_TEMP/obs"
+          if ((git rev-parse HEAD) -ne 'ba2f32bdf791005443988a4955e963663e16b1ed') { throw 'Unexpected OBS revision' }
+          cmake --preset windows-x64 -DENABLE_FRONTEND=OFF -DENABLE_PLUGINS=OFF -DENABLE_SCRIPTING=OFF -DENABLE_BROWSER=OFF
+          if ($LASTEXITCODE) { throw 'CMake failed' }
+          cmake --build build_x64 --config Release --target libobs
+      - name: Build and test Rust code
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.92.0 --profile minimal
+          $env:RUSTUP_TOOLCHAIN = '1.92.0'
+          cargo test --locked -p page-protocol
+          if ($LASTEXITCODE) { throw 'IPC tests failed' }
+          ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/obs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obs-rust-page-win64
+          path: target/obs-rust-page-win64.zip
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+# Run in a Developer PowerShell (x64) with a built OBS 32.2.2 libobs target.
+param([Parameter(Mandatory)][string]$ObsSource, [string]$ObsBuild)
+$ErrorActionPreference = 'Stop'
+if (!$ObsBuild) { $ObsBuild = Join-Path $ObsSource 'build_x64' }
+$env:OBS_INCLUDE_DIR = (Resolve-Path "$ObsSource/libobs").Path
+$env:OBS_CONFIG_DIR = (Resolve-Path "$ObsBuild/config").Path
+$env:OBS_PTHREAD_DIR = (Resolve-Path "$ObsSource/deps/w32-pthreads").Path
+$lib = Get-ChildItem "$ObsBuild/libobs" -Recurse -Filter obs.lib |
+    Where-Object { $_.Directory.Name -in 'Release','RelWithDebInfo' } | Select-Object -First 1
+if (!$lib) { throw 'Build the libobs Release target first.' }
+$env:OBS_LIB_DIR = $lib.DirectoryName
+Push-Location "$PSScriptRoot/.."
+try {
+    cargo build --locked --release --workspace --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE) { throw 'Cargo build failed' }
+    $build = 'target/x86_64-pc-windows-msvc/release'
+    $stage = 'target/portable'
+    New-Item -ItemType Directory -Force "$stage/obs-plugins/64bit","$stage/data/obs-plugins/obs-rust-page" | Out-Null
+    Copy-Item "$build/obs_rust_page.dll" "$stage/obs-plugins/64bit/obs-rust-page.dll"
+    Copy-Item "$build/rust-page-renderer.exe" "$stage/data/obs-plugins/obs-rust-page/"
+    Compress-Archive -Path "$stage/obs-plugins","$stage/data" -DestinationPath 'target/obs-rust-page-win64.zip' -Force
+} finally { Pop-Location }

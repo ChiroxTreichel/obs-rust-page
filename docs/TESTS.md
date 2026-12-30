@@ -1,0 +1,53 @@
+# Tests und Messergebnisse
+
+## Linux mit libobs
+
+`scripts/smoke.sh` lädt das kompilierte Plugin mit obs_open_module und obs_init_module, richtet eine echte OpenGL-Ausgabe ein und liest die Testtextur über eine Staging Surface zurück. Diese zusätzliche Messkopie gehört nur zum Test. Erwartete Werte aus tests/pages/probe.html bei 256 × 128 waren oben RGBA (128, 0, 0, 128), unten Alpha 0. Ein Linksklick auf A ergab Grün, die Taste „ö“ Blau. B blieb rot. Nach Entladen und Anzeigen war A wieder rot. Neue Breite 320 und CSS-Override ergaben Blau. Beide GL-Kontextvarianten bestanden. Das als Plugin-Verzeichnis verpackte Debug-Modul wurde ebenfalls mit seinem beiliegenden Renderer geladen.
+
+## Renderer mit lokalen Testseiten
+
+Nach `cargo build --locked --workspace` die Python-Pakete aus tests/requirements.txt in einer virtuellen Umgebung installieren. In der eingerichteten Cloud sind sie über `. /workspace/rust-page-env.sh` verfügbar.
+
+```bash
+python3 tests/serve.py
+```
+
+Der Server verwendet ausschließlich Loopback, Port 8951 für HTTP und 8952 für WebSocket. In einer zweiten Shell aus dem Repository ausführen.
+
+```bash
+cargo build --locked -p page-protocol --example live
+xvfb-run -a python3 tests/scale.py
+```
+
+Das Beispiel startet pro Lauf einen echten Servo-Prozess. Die erste Seite setzt farbige Testfelder nach erfolgreichen Web-API-Aufrufen. Die zweite Seite animiert eine Transformation mit JavaScript. Alle weiteren Seiten sind statisch. Nach dem Aufwärmen liest der Test die Paint-Zähler über zwei Sekunden und prüft dann eine Sekunde Pause für die animierte View. Ohne Xvfb bei bestehendem Display einfach `python3 tests/scale.py` ausführen.
+
+### Ein Durchlauf in der Cloud
+
+Debug-Build, 256 × 128 pro View, maximal 10 FPS, Mesa llvmpipe, ein Rendererprozess, kein OBS-Compositor. Prozess-RSS und Threadzahl sind die jeweils höchsten beobachteten Werte in 100-ms-Stichproben inklusive Start. Der kurze Test überprüft Funktion und Skalierungsrisiken.
+
+| Views mit erwarteter Ausgabe | RSS MiB | Threads | Paints animiert in 2 s | Weitere Paints statisch |
+| --- | ---: | ---: | ---: | ---: |
+| 1/1 | 252 | 52 | entfällt | 0 |
+| 5/5 | 421 | 84 | 19 | 0 |
+| 10/10 | 562 | 124 | 19 | 0 |
+| 20/20 | 861 | 204 | 20 | 0 |
+| 50/50 | 1768 | 444 | 20 | 0 |
+
+Alle 16 Feature-Marker waren grün. Die große Threadzahl und der Speicherbedarf sind offene Optimierungsprobleme. Null Paints bedeuten weder null CPU-Last noch null Layoutarbeit. Die Werte sind kein Beleg für eine Einsparung gegenüber CEF.
+
+## A/B-Protokoll für die Referenzmaschine
+
+Nur in einer leeren Test-Szenensammlung ohne Livebetrieb ausführen. Das Skript wechselt die Programmszene, erstellt Testquellen und entfernt die Testszene anschließend. Nach einem Abbruch gegebenenfalls übrig gebliebene Testszenen prüfen. OBS-WebSocket auf lokalem Port 4455 aktivieren und das Passwort über die Umgebungsvariable OBS_WS_PASSWORD bereitstellen. In der Testinstanz Studio-Modus, Aufnahme und Stream deaktivieren. Nur eine OBS-Instanz verwenden. Die PID im Beispiel ersetzen.
+
+```bash
+python3 tests/benchmark.py 1234 browser_source static 5 --seconds 60 > cef.jsonl
+python3 tests/benchmark.py 1234 obs_rust_page static 5 --seconds 60 > servo.jsonl
+```
+
+- Beide Quellentypen werden mit identischer Seite, 1280 × 720, 30 FPS und CSS getestet. OBS, Treiberversion, Ausgabeauflösung, OBS-FPS, Vorschau, Adapter und Hintergrundprogramme konstant halten. Vor jedem Lauf neu starten, kalte und warme Caches trennen, Reihenfolge abwechseln und mindestens drei Wiederholungen messen.
+- Jeweils 1, 5, 10, 20 und 50 Quellen für static, alpha, css, js, canvas, webgl, svg, ws, chat, video, images, overlay, hidden, switch und churn. Die letzten drei Fälle verwenden die statische Seite und ändern Sichtbarkeit, Szene oder Quellbestand. Für switch eine leere Ausgangsszene und einen harten Schnitt wählen.
+- Zehn Sekunden Aufwärmzeit. Pro Sekunde CPU in Prozent eines Kerns, RSS-Summe, Prozess- und Threadzahl im OBS-Prozessbaum sowie OBS-FPS, mittlere Renderzeit und globale Render-/Skip-Zähler. RSS-Summen können gemeinsame Seiten mehrfach zählen. nvidia-smi misst Auslastung und VRAM des gesamten Geräts 0. Ohne verfügbare Messung stehen dort null-Werte im JSON.
+- Die Rust-Diagnose zählt Paints, überschriebene Frames, kumulierte Paint-Zeit und Ladezeit pro WebView sowie Übernahmen, Wiederverwendungen und Zeit bis zur ersten Übernahme pro OBS-Quelle. Zeiten in Mikrosekunden. Die erste Übernahme kann transparent sein. Für den ersten sichtbaren Frame sind zusätzliche zeitgestempelte Pixelmessungen nötig. OBS-Statistiken liefern keine äquivalenten CEF-internen Zähler oder vollständigen Frametime-Verteilungen.
+- Fehlende oder anders dargestellte Inhalte als Kompatibilitätsfehler werten. Insbesondere das Video-Szenario darf in diesem Build keinen Performancegewinn begründen. Der A/B-Treiber wurde ohne laufendes OBS-Frontend nur aufrufseitig geprüft. Vergleichszahlen auf Windows 11 mit RTX 3060 und Langzeittests fehlen.
+
+Für die Windows-Abnahme zusätzlich beide Transfermodi mit der Testseite gegen schwarze, weiße und farbige Hintergründe prüfen, im OBS-Protokoll backend=D3D11 bzw. backend=CPU-Transfer kontrollieren, den Renderer während des Betriebs beenden und Wiederanlauf prüfen. Danach Portable-Ordner bei beendetem OBS kopieren und Profile einschließlich der Einträge in LocalStorage und IndexedDB im zweiten Pfad testen.

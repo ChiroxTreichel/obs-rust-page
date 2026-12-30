@@ -1,0 +1,16 @@
+[package]
+name = "obs-rust-page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+page-protocol = {path = "../protocol"}
+tempfile = "3"
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
