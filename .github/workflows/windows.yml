@@ -8,29 +8,43 @@ jobs:
     timeout-minutes: 120
     env:
       CARGO_BUILD_JOBS: 3
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 64
+      RUSTUP_TOOLCHAIN: '1.92.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build OBS SDK
-        shell: pwsh
+      - name: Prepare OBS 32.2.2 SDK and runtime
         run: |
-          git clone --depth 1 --branch 32.2.2 https://github.com/obsproject/obs-studio.git "$env:RUNNER_TEMP/obs"
-          Set-Location "$env:RUNNER_TEMP/obs"
-          if ((git rev-parse HEAD) -ne 'ba2f32bdf791005443988a4955e963663e16b1ed') { throw 'Unexpected OBS revision' }
-          cmake --preset windows-x64 -DENABLE_FRONTEND=OFF -DENABLE_PLUGINS=OFF -DENABLE_SCRIPTING=OFF -DENABLE_BROWSER=OFF
-          if ($LASTEXITCODE) { throw 'CMake failed' }
-          cmake --build build_x64 --config Release --target libobs
-      - name: Build and test Rust code
-        shell: pwsh
+          try { ./scripts/obs-sdk.ps1 -Root "$env:RUNNER_TEMP/sdk" }
+          catch { Write-Output "::error::$_ $($_.ScriptStackTrace)"; throw }
+      - name: Test shared memory and build plugin
         run: |
           rustup toolchain install 1.92.0 --profile minimal
-          $env:RUSTUP_TOOLCHAIN = '1.92.0'
+          if ($LASTEXITCODE) { throw 'Rust installation failed' }
           cargo test --locked -p page-protocol
           if ($LASTEXITCODE) { throw 'IPC tests failed' }
-          ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/obs"
-      - uses: actions/upload-artifact@v4
+          ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
+      - name: Verify packaged DLL and renderer
+        shell: python
+        run: |
+          import ctypes, os, pathlib, subprocess, zipfile
+          root = pathlib.Path(os.environ['RUNNER_TEMP'])
+          install = root / 'sdk/runtime'
+          with zipfile.ZipFile('target/obs-rust-page-win64.zip') as archive:
+              archive.extractall(install)
+          with os.add_dll_directory(str(install / 'bin/64bit')):
+              dll = ctypes.CDLL(str(install / 'obs-plugins/64bit/obs-rust-page.dll'))
+              assert dll.obs_module_ver() == (32 << 24 | 2 << 16 | 2)
+              dll.obs_module_name.restype = ctypes.c_char_p
+              assert dll.obs_module_name() == b'Rust Browser'
+              assert dll.obs_module_load and dll.obs_module_set_pointer
+          subprocess.run([install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'],
+                         input=b'', check=True, timeout=30, cwd=root)
+      - uses: actions/upload-artifact@v7
         with:
           name: obs-rust-page-win64
           path: target/obs-rust-page-win64.zip
           if-no-files-found: error
+          archive: false

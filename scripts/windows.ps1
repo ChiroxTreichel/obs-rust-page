@@ -11,8 +11,14 @@ if (!$lib) { throw 'Build the libobs Release target first.' }
 $env:OBS_LIB_DIR = $lib.DirectoryName
 Push-Location "$PSScriptRoot/.."
 try {
-    cargo build --locked --release --workspace --target x86_64-pc-windows-msvc
-    if ($LASTEXITCODE) { throw 'Cargo build failed' }
+    New-Item -ItemType Directory -Force target | Out-Null
+    cargo build --locked --release --workspace --target x86_64-pc-windows-msvc 2>&1 | Tee-Object -FilePath target/build.log
+    if ($LASTEXITCODE) {
+        if ($env:GITHUB_ACTIONS) {
+            Get-Content target/build.log -Tail 35 | ForEach-Object { Write-Output "::error::$($_.Substring(0, [Math]::Min(500, $_.Length)))" }
+        }
+        throw "Cargo build failed"
+    }
     $build = 'target/x86_64-pc-windows-msvc/release'
     $stage = 'target/portable'
     New-Item -ItemType Directory -Force "$stage/obs-plugins/64bit","$stage/data/obs-plugins/obs-rust-page" | Out-Null
