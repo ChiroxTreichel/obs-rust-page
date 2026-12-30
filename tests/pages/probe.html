@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8">
+<style>
+body { margin:0 }
+div { width:128px; height:64px; background:rgba(255,0,0,.5) }
+</style>
+<div></div>
+<script>
+document.querySelector("div").onclick = e => e.target.style.background="lime";
+window.addEventListener("keydown",e=>{if(e.key==="ö")document.querySelector("div").style.background="blue"});
+</script>

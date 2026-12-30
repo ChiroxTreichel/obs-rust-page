@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="UTF-8">
+<title>Rust Browser • Overlay tests</title>
+<style>
+:root { --ink:#fafafc; --accent:#56eece; font: 28px system-ui; color:var(--ink) }
+body { margin:0 }
+article {display:grid; grid-template-columns: auto 1fr; gap:20px; align-items:center;
+  width:480px; background:#0b153cee; padding:24px; border-left:6px solid var(--accent);
+  border-radius:12px; box-shadow:0 12px 24px #0005; margin:40px}
+strong {color:var(--accent)}
+@keyframes slide { to {transform:translateX(48vw) rotate(6deg);opacity:.25} }
+.moving {animation:slide 2s infinite alternate ease-in-out}
+#chat {position:absolute; bottom:20px; right:20px; display:flex; flex-direction:column; gap:4px}
+#chat div {background:#0b153cdd; padding:10px 24px; border-radius:10px }
+.alert {transition:opacity .4s}
+img {width:48px;height:48px}
+</style>
+<body><script>
+const scenario = new URLSearchParams(location.search).get("case") || "static";
+const add = tag => document.body.appendChild(document.createElement(tag));
+const is = name => scenario === name || scenario === 'overlay';
+if (["static","alpha","css","js","overlay","hidden","switch","churn"].includes(scenario)) {
+  const box=add("article");
+  box.innerHTML="<strong>LIVE</strong><span>Follower goal · 84 / 100</span>";
+  if(scenario==="alpha")box.style.opacity=".5";
+  if(is("css"))box.className="moving";
+  if(scenario==="js"){
+    const move=t=>{box.style.transform="translateX("+Math.round(250+240*Math.sin(t/800))+"px)";requestAnimationFrame(move)};
+    requestAnimationFrame(move);
+  }
+}
+if(is("canvas")){
+  const c=add("canvas"); c.width=960; c.height=380;
+  const ctx=c.getContext("2d");
+  function paint(t){
+    ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle="#56eece99";
+    for(let i=0;i<80;i++)ctx.fillRect(12*i,200,9,-(100+85*Math.sin(i/8+t/500)));
+    requestAnimationFrame(paint);
+  }
+  requestAnimationFrame(paint);
+}
+if(scenario==="webgl"){
+  const gl=add("canvas").getContext("webgl");
+  if(!gl)add("article").textContent="WebGL unavailable";
+  else {
+    function frame(t){gl.clearColor(.4+.4*Math.sin(t/400),.4,.4,.8);gl.clear(gl.COLOR_BUFFER_BIT);requestAnimationFrame(frame)}
+    requestAnimationFrame(frame);
+  }
+}
+if(scenario==="svg")add("div").innerHTML='<svg width="800" height="180"><circle cy="90" r="52" fill="#56eece"><animate attributeName="cx" values="60;700;60" dur="4s" repeatCount="indefinite"/></circle></svg>';
+if(is("chat")){
+  const chat=add("div"); chat.id="chat";let n=0;
+  setInterval(()=>{const row=chat.appendChild(document.createElement("div"));
+    row.textContent="Luna "+(++n)+" · Hallo Chat!";if(chat.children.length>8)chat.firstChild.remove()},500);
+}
+if(scenario==="ws"){
+  const box=add("article");box.className="alert";box.textContent="Waiting…";
+  const socket=new WebSocket("ws://127.0.0.1:8952");
+  socket.onmessage=e=>{box.textContent=JSON.parse(e.data).alert;box.style.opacity=1;setTimeout(()=>box.style.opacity=0,1800)};
+}
+if(scenario==="video"){
+  const v=add("video"); v.muted=true;v.loop=true;v.autoplay=true;v.src="test.webm";
+  v.onerror=()=>add("article").textContent="Video unavailable";
+}
+if(scenario==="images"){
+  for(let i=0;i<240;i++)add("img").src="badge.png?"+i;
+}
+</script>

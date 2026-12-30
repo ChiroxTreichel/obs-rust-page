@@ -1,0 +1,16 @@
+[package]
+name = "rust-page-renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+page-protocol = {path = "../protocol"}
+servo = {version = "=0.9.0", default-features = false, features = ["bundled", "js_jit", "harfrust", "aws-lc-rs", "webgl"]}
+rustls = {version = "0.23", features = ["aws_lc_rs"]}
+winit = "0.30.13"
+url = "2"
+gleam = "0.15"
+
+[build-dependencies]
+cc = "1"

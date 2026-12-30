@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="UTF-8">
+<style>
+body { margin:0; display:grid; grid-template-columns:repeat(16, 16px) }
+i {display:block; height:16px; background:red}
+.ok {background:lime}
+</style>
+<body><script>
+const mark = Array.from({length:16},()=>document.body.appendChild(document.createElement('i')));
+const ok = i => mark[i].className='ok';
+const test = async (n,f) => {if(await f())ok(n)};
+ok(0);
+test(1, () => {localStorage.test = "1";return localStorage.test==="1"});
+test(2, () => {sessionStorage.test = "2";return sessionStorage.test==="2"});
+test(3, () => {document.cookie="test=3; SameSite=Lax";return document.cookie.includes("test=3")});
+test(4, async () => (await fetch("probe.html")).ok);
+test(5, () => {const c=document.createElement("canvas").getContext("2d"); c.fillRect(0,0,1,1);return c.getImageData(0,0,1,1).data[3]===255});
+test(6, () => document.createElement("canvas").getContext("webgl"));
+test(7, async () => WebAssembly.instantiate(new Uint8Array([0,97,115,109,1,0,0,0])));
+test(8, () => window.obsstudio.active);
+test(9, () => {const img=new Image();img.onload=()=>ok(9);img.src="badge.png"});
+test(10, () => {const req=indexedDB.open("feature-test");req.onsuccess=()=>{req.result.close();ok(10)}});
+test(11, () => {const ws=new WebSocket("ws://127.0.0.1:8952");ws.onmessage=e=>{if(JSON.parse(e.data).alert)ok(11);ws.close()}});
+test(12, () => requestAnimationFrame(()=>ok(12)) && false);
+test(13, () => {const img=new Image();img.onload=()=>ok(13);img.src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='2' height='2'><rect width='2' height='2'/></svg>"});
+test(14, () => getComputedStyle(document.body).getPropertyValue("--probe").trim()==="pass");
+test(15, () => {const div=document.createElement("div");div.style.display="flex";document.body.appendChild(div);return getComputedStyle(div).display==="flex"});
+</script>
