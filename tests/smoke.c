@@ -44,18 +44,32 @@ static void expect_frame(obs_source_t *src, int channel)
     }
     CHECK(false);
 }
-struct levels {atomic_uint left, right, mixed;};
+struct levels {atomic_uint left, right, mixed, peak;};
+
+static void clear_levels(struct levels *levels)
+{
+    levels->left=levels->right=levels->mixed=levels->peak=0;
+}
+
 static void capture(void *data, obs_source_t *owner, const struct audio_data *audio, bool muted)
 {
     UNUSED_PARAMETER(owner);
     struct levels *levels = data;
     CHECK(audio->data[0] && audio->data[1] && audio->timestamp);
-    if (muted) return;
+    // The source callback receives pre-fader samples even when muted.
+    // Only the raw output callbacks can confirm what the stream receives.
+    UNUSED_PARAMETER(muted);
     unsigned left=0, right=0;
+    float peak=0;
     for (uint32_t i=0; i<audio->frames; ++i) {
-        if (fabsf(((float *)audio->data[0])[i]) > 0.05f) ++left;
-        if (fabsf(((float *)audio->data[1])[i]) > 0.05f) ++right;
+        float l=fabsf(((float *)audio->data[0])[i]), r=fabsf(((float *)audio->data[1])[i]);
+        if (l > 0.05f) ++left;
+        if (r > 0.05f) ++right;
+        if (l > peak) peak=l;
+        if (r > peak) peak=r;
     }
+    unsigned scaled=(unsigned)(peak*100000);
+    if (scaled > levels->peak) levels->peak=scaled;
     if (left && right) atomic_fetch_add(&levels->mixed,1);
     atomic_fetch_add(&levels->left,left);
     atomic_fetch_add(&levels->right,right);
@@ -69,11 +83,11 @@ static void mix_output(void *param, size_t index, struct audio_data *data)
 
 static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
 {
-    struct levels signal={0}, silent={0}, enabled={0}, excluded={0};
+    struct levels signal={0}, silent={0}, track1={0}, track2={0};
     obs_set_output_source(0,a);
     obs_source_set_audio_mixers(a,1);
-    obs_add_raw_audio_callback(0,NULL,mix_output,&enabled);
-    obs_add_raw_audio_callback(1,NULL,mix_output,&excluded);
+    obs_add_raw_audio_callback(0,NULL,mix_output,&track1);
+    obs_add_raw_audio_callback(1,NULL,mix_output,&track2);
     CHECK(!obs_source_audio_active(a));
     CHECK(obs_source_get_output_flags(a) & OBS_SOURCE_AUDIO);
     obs_source_add_audio_capture_callback(a,capture,&signal);
@@ -91,27 +105,44 @@ static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
     CHECK(obs_source_audio_active(a) && !obs_source_audio_active(b));
     CHECK(signal.left>=16000 && signal.right>=8000 && signal.mixed==0);
     CHECK(silent.left==0 && silent.right==0);
-    for (int i=0;i<80 && (enabled.left<14000 || enabled.right<7000);i++) os_sleep_ms(50);
+    for (int i=0;i<80 && (track1.left<14000 || track1.right<7000);i++) os_sleep_ms(50);
     fprintf(stderr,"OBS track 1 L=%u R=%u, track 2 L=%u R=%u\n",
-            enabled.left,enabled.right,excluded.left,excluded.right);
-    CHECK(enabled.left>=14000 && enabled.right>=7000);
-    CHECK(!excluded.left && !excluded.right);
-    // Reproduce a video-only source saved with no tracks. The source must
-    // still provide PCM, while the actual program mix must remain silent.
+            track1.left,track1.right,track2.left,track2.right);
+    CHECK(track1.left>=14000 && track1.right>=7000);
+    CHECK(!track2.left && !track2.right);
     os_sleep_ms(500);
-    obs_source_set_audio_mixers(a,0);
-    signal.left=signal.right=enabled.left=enabled.right=0;
-    obs_properties_t *props=obs_source_properties(a);
-    obs_property_button_clicked(obs_properties_get(props,"reload"),a);
-    obs_properties_destroy(props);
-    for (int i=0;i<160 && (signal.left<16000 || signal.right<8000);i++) os_sleep_ms(50);
-    os_sleep_ms(500);
-    fprintf(stderr,"OBS no tracks: incoming %u/%u, output %u/%u\n",
-            signal.left,signal.right,enabled.left,enabled.right);
-    CHECK(signal.left>=16000 && signal.right>=8000);
-    CHECK(!enabled.left && !enabled.right && !excluded.left && !excluded.right);
-    obs_remove_raw_audio_callback(0,mix_output,&enabled);
-    obs_remove_raw_audio_callback(1,mix_output,&excluded);
+    unsigned reference=track1.peak;
+    CHECK(reference>14000 && reference<20000);
+    // Repeat the same alert after switching tracks, then reproduce an
+    // old video-only source saved with no output tracks (mask zero).
+    const struct { uint32_t mask; bool mute; float gain; } cases[]={
+        {2,true,1.f}, {2,false,.5f}, {2,false,1.f}, {0,false,1.f},
+    };
+    for (size_t i=0;i<sizeof(cases)/sizeof(cases[0]);i++) {
+        obs_source_set_audio_mixers(a,cases[i].mask);
+        obs_source_set_muted(a,cases[i].mute);
+        obs_source_set_volume(a,cases[i].gain);
+        clear_levels(&signal);
+        clear_levels(&track1);
+        clear_levels(&track2);
+        obs_properties_t *props=obs_source_properties(a);
+        obs_property_button_clicked(obs_properties_get(props,"reload"),a);
+        obs_properties_destroy(props);
+        for (int j=0;j<160 && (signal.left<16000 || signal.right<8000);j++) os_sleep_ms(50);
+        os_sleep_ms(500);
+        fprintf(stderr,"OBS mask=%u muted=%d volume=%.1f incoming=%u/%u peaks=%.5f/%.5f\n",
+                cases[i].mask,cases[i].mute,cases[i].gain,signal.left,signal.right,
+                track1.peak/100000.f,track2.peak/100000.f);
+        CHECK(signal.left>=16000 && signal.right>=8000 && !signal.mixed);
+        CHECK(!track1.peak && !silent.peak);
+        if (!cases[i].mask || cases[i].mute) {
+            CHECK(!track2.peak);
+        } else {
+            CHECK(fabsf(track2.peak-reference*cases[i].gain)<reference*.02f);
+        }
+    }
+    obs_remove_raw_audio_callback(0,mix_output,&track1);
+    obs_remove_raw_audio_callback(1,mix_output,&track2);
     obs_set_output_source(0,NULL);
     obs_source_remove_audio_capture_callback(a,capture,&signal);
     obs_source_remove_audio_capture_callback(b,capture,&silent);

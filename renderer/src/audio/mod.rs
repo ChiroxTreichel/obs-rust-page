@@ -162,3 +162,6 @@ impl Backend for ObsBackend {
         DummyBackend.get_device_monitor()
     }
 }
+
+#[cfg(test)]
+mod tests;

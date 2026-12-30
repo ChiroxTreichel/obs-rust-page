@@ -44,7 +44,11 @@ jobs:
           try { ./scripts/obs-sdk.ps1 -Root "$env:RUNNER_TEMP/sdk" }
           catch { Write-Output "::error::$_ $($_.ScriptStackTrace)"; throw }
           if (!$env:VCINSTALLDIR -or !$env:WindowsSdkDir) { throw 'MSVC or Windows SDK is missing' }
+          cl.exe /nologo /std:c17 /Fotarget/wgl.obj /Fetarget/wgl.exe tests/wgl.c user32.lib gdi32.lib opengl32.lib
+          if ($LASTEXITCODE) { throw 'Could not build the WGL capability probe' }
           ./scripts/windows.ps1 -ObsSource "$env:RUNNER_TEMP/sdk/obs"
+          cargo test --locked --release --config scripts/servo.toml --target x86_64-pc-windows-msvc -p rust-page-renderer
+          if ($LASTEXITCODE) { throw 'Renderer audio tests failed' }
       - name: Verify packaged DLL and renderer
         if: runner.os == 'Windows'
         shell: python
@@ -66,11 +70,17 @@ jobs:
               assert dll.obs_module_load and dll.obs_module_set_pointer
           renderer = install / 'data/obs-plugins/obs-rust-page/rust-page-renderer.exe'
           subprocess.run([renderer], input=b'', check=True, timeout=30, cwd=root)
-          probe = subprocess.run([sys.executable, 'tests/audio.py', renderer],
-                                 capture_output=True, text=True, timeout=45)
-          print(probe.stdout)
-          if probe.returncode:
-              raise RuntimeError((probe.stdout + probe.stderr)[-2400:].replace('\n', ' '))
+          wgl = subprocess.run(['target/wgl.exe'], capture_output=True, text=True, timeout=15)
+          if wgl.returncode == 2:
+              print(f"::warning::{wgl.stdout.strip()} - No Servo WebView on this runner. "
+                    "Checked audio backend, DLL and renderer launch only.")
+          else:
+              wgl.check_returncode()
+              probe = subprocess.run([sys.executable, 'tests/audio.py', renderer],
+                                     capture_output=True, text=True, timeout=45)
+              print(probe.stdout)
+              if probe.returncode:
+                  raise RuntimeError((probe.stdout + probe.stderr)[-2400:].replace('\n', ' '))
       - name: Attach verified package to the existing draft
         shell: pwsh
         env:

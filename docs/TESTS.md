@@ -6,7 +6,7 @@
 
 ## Alert-Ton ab Version 0.2
 
-`tests/pages/audio.html` erzeugt drei kurze Prüfimpulse. Links spielt dasselbe HTML-Audioelement nach dem ersten `ended`-Ereignis erneut über `play()` ab. Rechts folgt ein Impuls aus einem Web-Audio-Kontext mit `decodeAudioData`. Im Linux-Test verbindet `tests/smoke.c` die Quelle mit der Programmausgabe. Der Test misst die Eingangsdaten an der Quelle und die tatsächliche OBS-Ausgabe auf zwei Spuren. Nur die gewählte Spur darf Audio führen. Bei erneutem Laden mit der Spurenmaske 0 müssen am Eingang wieder beide Kanäle ankommen, während die Ausgabe stumm bleibt. Die zweite Quelle muss durchgehend stumm bleiben.
+`tests/pages/audio.html` erzeugt drei kurze Prüfimpulse. Links spielt dasselbe HTML-Audioelement nach dem ersten `ended`-Ereignis erneut über `play()` ab. Rechts folgt ein Impuls aus einem Web-Audio-Kontext mit `decodeAudioData`. Im Linux-Test verbindet `tests/smoke.c` die Quelle mit der Programmausgabe. Der Test misst die Eingangsdaten an der Quelle und die tatsächliche OBS-Ausgabe auf zwei Spuren. Nur die gewählte Spur darf Audio führen. Nach dem Wechsel von Spur 1 auf Spur 2 prüft der Test Stummschaltung, halbe und volle lineare Verstärkung anhand der Spitzenpegel beider Ausgaben. Bei erneutem Laden mit der Spurenmaske 0 müssen am Eingang wieder beide Kanäle ankommen, während die Ausgabe stumm bleibt. Die zweite Quelle muss durchgehend stumm bleiben.
 
 Bei den lokalen Release-Tests mit libobs 32.2.2 bestanden beide Konfigurationen, OpenGL mit 48 kHz und Software-Kontext mit 44,1 kHz. Die Tests stellen keine Verbindung zu einem echten Streamingdienst her.
 
@@ -16,6 +16,15 @@ PYTHONDONTWRITEBYTECODE=1 xvfb-run -a python3 tests/audio_formats.py target/rele
 ```
 
 Der zweite Test braucht FFmpeg zum Erzeugen temporärer Testdateien. Er prüft beide Audiopfade für WAV, MP3, Ogg/Vorbis, FLAC und M4A/AAC über einen lokalen HTTP-Server. Er misst die Pakete vor der Übergabe an das Plugin. FFmpeg wird für den Betrieb des Plugins nicht benötigt.
+
+## Installationspakete 0.2.0 Alpha 1
+
+Das [Linux-Paket aus Commit 2e53f37](https://github.com/ChiroxTreichel/obs-rust-page/actions/runs/52822997109) hat den automatischen Test unter Ubuntu 24.04 bestanden. Nach dem Download erfolgte ein zweiter Test in einem Verzeichnis mit Leerzeichen unter Debian 13 mit libobs 32.2.2. Beide Grafikmodi und alle fünf Testformate bestanden. Die Rohdaten der OBS-Ausgabe ergaben folgende absolute Spitzenwerte auf Spur 2. Spur 1 blieb nach dem Wechsel auf Spur 2 stumm.
+
+| Ausgabekonfiguration | Stummgeschaltet | Halbe Verstärkung | Volle Verstärkung | Keine Spur zugewiesen |
+| --- | ---: | ---: | ---: | ---: |
+| OpenGL, 48 kHz | 0 | 0,08390 | 0,16781 | 0 |
+| Software-Kontext, 44,1 kHz | 0 | 0,08368 | 0,16737 | 0 |
 
 ## Installationspakete der ersten Alpha
 
