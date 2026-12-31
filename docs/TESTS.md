@@ -19,6 +19,13 @@ Für den automatisierten Test erzeugt `tests/media/generate.sh` mit FFmpeg die b
 
 Zusätzlich liefen beide Videos über einen lokalen HTTP-Server zweimal hintereinander im selben HTML-Player. Bei einem stummgeschalteten HTML-Video und bei deaktivierter Audioausgabe des Renderers blieb die Bildausgabe erhalten. Es wurden jeweils null Audiopakete übertragen. Bei einer separaten Rendererprobe mit VP8/Vorbis in WebM sowie AAC mit 44,1 kHz in MP4 wurden beide Tonkanäle erkannt.
 
+## Installationspakete 0.3.0 Alpha 1
+
+Beide Pakete stammen aus Commit `c4d4f7c`. Nach dem Herunterladen stimmten die SHA-256-Prüfsummen mit GitHub überein.
+
+- [Windows x64](https://github.com/ChiroxTreichel/obs-rust-page/actions/runs/52876414474). Die entpackte Plugin-DLL wurde mit OBS 32.2.2 geladen. Der Renderer startete mit leerer Eingabe. Der Adapter `bin/64bit/rust-page-media.dll` dekodierte beide Testvideos mit den FFmpeg-Bibliotheken aus OBS. Farbwechsel, Alpha, Stereo und Rücksprung wurden überprüft. Der Windows-Rechner bot nur OpenGL 1.1 ohne `WGL_NV_DX_interop`. Die vollständige Wiedergabe im Windows-OBS-Mixer bleibt deshalb offen.
+- [Linux x86_64](https://github.com/ChiroxTreichel/obs-rust-page/actions/runs/52876418172). Für FFmpeg 6, 7 und 8 wurden die Adapter gegen die jeweiligen Bibliotheken gebaut und separat getestet. Das entpackte Paket bestand den libobs-Test auf Ubuntu 24.04. Nach dem Download erfolgte die Prüfung unter Debian 13 aus einem Pfad mit Leerzeichen, erneut in beiden Grafikmodi. Beide Videos und die fünf reinen Audioformate bestanden. Auch die einzelne Offline-Datei wurde mit dem ausgelieferten Renderer geprüft.
+
 ## Alert-Ton ab Version 0.2
 
 `tests/pages/audio.html` erzeugt drei kurze Prüfimpulse. Links spielt dasselbe HTML-Audioelement nach dem ersten `ended`-Ereignis erneut über `play()` ab. Rechts folgt ein Impuls aus einem Web-Audio-Kontext mit `decodeAudioData`. Im Linux-Test verbindet `tests/smoke.c` die Quelle mit der Programmausgabe. Der Test misst die Eingangsdaten an der Quelle und die tatsächliche OBS-Ausgabe auf zwei Spuren. Nur die gewählte Spur darf Audio führen. Nach dem Wechsel von Spur 1 auf Spur 2 prüft der Test Stummschaltung, halbe und volle lineare Verstärkung anhand der Spitzenpegel beider Ausgaben. Bei erneutem Laden mit der Spurenmaske 0 müssen am Eingang wieder beide Kanäle ankommen, während die Ausgabe stumm bleibt. Die zweite Quelle muss durchgehend stumm bleiben.
