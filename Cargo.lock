@@ -4116,7 +4116,7 @@ dependencies = [
 
 [[package]]
 name = "obs-rust-page"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cc",
  "page-protocol",
@@ -4211,7 +4211,7 @@ dependencies = [
 
 [[package]]
 name = "page-protocol"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -4977,10 +4977,11 @@ dependencies = [
 
 [[package]]
 name = "rust-page-renderer"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cc",
  "gleam",
+ "libloading",
  "page-protocol",
  "rustls",
  "servo",

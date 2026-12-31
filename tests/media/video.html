@@ -1,0 +1,10 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Rust Browser – Videotest</title>
+<style>body { margin: 0; background: transparent } video { display: block; }</style>
+<video id="clip" width="96" height="64" playsinline></video>
+<script>
+const clip = document.getElementById("clip");
+clip.src = "pulse.webm";
+clip.play();
+</script>

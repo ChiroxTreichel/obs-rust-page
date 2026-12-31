@@ -22,6 +22,11 @@ pub fn decode(bytes: Vec<u8>) -> Option<Clip> {
     if bytes.is_empty() || bytes.len() > MAX_BYTES {
         return None;
     }
+    if super::media::container(&bytes)
+        && let Some((clip, _)) = super::media::open(&bytes, false)
+    {
+        return Some(clip);
+    }
     // A bad media file must not take down the worker for later alerts.
     std::panic::catch_unwind(|| decode_inner(bytes))
         .ok()

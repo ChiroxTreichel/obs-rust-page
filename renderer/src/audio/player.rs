@@ -1,8 +1,8 @@
-//! Finite HTMLAudioElement player. Decode off the DOM and mixer threads.
+//! Finite HTML media player. Decode off the DOM and mixer threads.
 use super::{
-    Track,
+    Track, VideoFrameRenderer,
     decode::{self, Clip, MAX_BYTES},
-    next_id, register,
+    media, next_id, register,
 };
 use malloc_size_of::{MallocSizeOf, MallocSizeOfOps};
 use page_protocol::audio::{Packet, RATE};
@@ -23,6 +23,9 @@ struct Playback {
     events: GenericCallback<Event>,
     node: Option<Arc<Mutex<dyn AudioRenderer>>>,
     clip: Option<Clip>,
+    target: Option<Arc<Mutex<dyn VideoFrameRenderer>>>,
+    video: Option<media::Clock>,
+    video_enabled: bool,
     position: f64,
     speed: f64,
     gain: f32,
@@ -38,23 +41,37 @@ impl Playback {
     fn event(&self, event: Event) {
         let _ = self.events.send(event);
     }
-    fn loaded(&mut self, clip: Clip) {
+    fn loaded(&mut self, clip: Clip, movie: Option<media::Movie>) {
         if self.stopped {
             return;
         }
         let duration = Duration::from_secs_f64(clip.frames.len() as f64 / clip.rate as f64);
+        let audio = clip.channels > 0;
+        let (width, height) = movie.as_ref().map_or((0, 0), media::Movie::dimensions);
+        self.video = movie.and_then(|m| m.start(self.target.clone()?, self.events.clone()));
+        if width > 0 && self.video.is_none() {
+            self.event(Event::Error("Unable to start video worker".into()));
+            return;
+        }
         self.clip = Some(clip);
         self.event(Event::MetadataUpdated(Metadata {
             duration: Some(duration),
-            width: 0,
-            height: 0,
-            format: "audio".into(),
+            width,
+            height,
+            format: if width > 0 { "video" } else { "audio" }.into(),
             is_seekable: true,
-            video_tracks: Vec::new(),
-            audio_tracks: vec!["main".into()],
+            video_tracks: if width > 0 {
+                vec!["main".into()]
+            } else {
+                vec![]
+            },
+            audio_tracks: if audio { vec!["main".into()] } else { vec![] },
             is_live: false,
             title: None,
         }));
+        if let Some(video) = &self.video {
+            video.update(0);
+        }
         self.event(Event::StateChanged(PlaybackState::Paused));
     }
 }
@@ -72,6 +89,11 @@ impl Track for Mutex<Playback> {
         // Wait for that decision without sending another EOS event.
         if p.position >= end {
             return;
+        }
+        if p.video_enabled
+            && let Some(video) = &p.video
+        {
+            video.update(p.position as usize);
         }
         let step = p.speed * rate / RATE as f64;
         let gain = if p.muted || !p.enabled { 0. } else { p.gain };
@@ -114,7 +136,7 @@ impl Track for Mutex<Playback> {
     }
 }
 
-type Job = (Weak<Mutex<Playback>>, Vec<u8>);
+type Job = (Weak<Mutex<Playback>>, Vec<u8>, bool);
 fn decoder() -> &'static mpsc::SyncSender<Job> {
     static DECODER: OnceLock<mpsc::SyncSender<Job>> = OnceLock::new();
     DECODER.get_or_init(|| {
@@ -122,15 +144,19 @@ fn decoder() -> &'static mpsc::SyncSender<Job> {
         std::thread::Builder::new()
             .name("Alert decoder".into())
             .spawn(move || {
-                for (weak, data) in rx {
+                for (weak, data, video) in rx {
                     if weak.strong_count() == 0 {
                         continue;
                     }
-                    let clip = decode::decode(data);
+                    let clip = if video && media::container(&data) {
+                        media::open(&data, true)
+                    } else {
+                        decode::decode(data).map(|c| (c, None))
+                    };
                     if let Some(track) = weak.upgrade() {
                         let mut p = track.lock().unwrap();
-                        if let Some(clip) = clip {
-                            p.loaded(clip)
+                        if let Some((clip, movie)) = clip {
+                            p.loaded(clip, movie)
                         } else {
                             p.event(Event::Error("Unsupported or damaged alert".into()))
                         }
@@ -151,11 +177,15 @@ impl Alert {
     pub fn new(
         events: GenericCallback<Event>,
         node: Option<Arc<Mutex<dyn AudioRenderer>>>,
+        target: Option<Arc<Mutex<dyn VideoFrameRenderer>>>,
     ) -> Self {
         let playback = Arc::new(Mutex::new(Playback {
             events,
             node,
             clip: None,
+            target,
+            video: None,
+            video_enabled: true,
             position: 0.,
             speed: 1.,
             gain: 1.,
@@ -232,6 +262,7 @@ impl Player for Alert {
         let mut p = self.state();
         p.stopped = true;
         p.playing = false;
+        p.video = None;
         p.clip = None;
         Ok(())
     }
@@ -242,6 +273,9 @@ impl Player for Alert {
             return Err(PlayerError::SeekOutOfRange);
         }
         p.position = (time * clip.rate as f64).min(clip.frames.len() as f64);
+        if let Some(video) = &p.video {
+            video.update(p.position as usize);
+        }
         p.event(Event::SeekDone(time));
         Ok(())
     }
@@ -296,8 +330,9 @@ impl Player for Alert {
     }
     fn end_of_stream(&self) -> Result<(), PlayerError> {
         let bytes = std::mem::take(&mut *self.bytes.lock().unwrap());
+        let video = self.state().target.is_some();
         if decoder()
-            .try_send((Arc::downgrade(&self.playback), bytes))
+            .try_send((Arc::downgrade(&self.playback), bytes, video))
             .is_err()
         {
             return self.fail();
@@ -324,7 +359,11 @@ impl Player for Alert {
         self.state().enabled = enabled;
         Ok(())
     }
-    fn set_video_track(&self, _: i32, _: bool) -> Result<(), PlayerError> {
-        Err(PlayerError::SetTrackFailed)
+    fn set_video_track(&self, index: i32, enabled: bool) -> Result<(), PlayerError> {
+        if index != 0 {
+            return Err(PlayerError::SetTrackFailed);
+        }
+        self.state().video_enabled = enabled;
+        Ok(())
     }
 }

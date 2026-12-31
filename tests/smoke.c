@@ -10,7 +10,7 @@
 #include <math.h>
 
 #define CHECK(test) do { if (!(test)) {fprintf(stderr, "FAILED line %d: %s\n", __LINE__, #test); exit(1);} } while (0)
-static bool sample(obs_source_t *src, int channel)
+static bool sample(obs_source_t *src, int channel, int video_alpha)
 {
     obs_enter_graphics();
     gs_texrender_t *tex=gs_texrender_create(GS_RGBA, GS_ZS_NONE);
@@ -29,6 +29,11 @@ static bool sample(obs_source_t *src, int channel)
     uint8_t *bottom=pixels+96*pitch+32*4;
     bool ok=bottom[3]==0 && (channel ? p[channel]>245 && p[3]==255 :
                  p[0]>120 && p[0]<135 && p[1]==0 && p[3]>=126 && p[3]<=129);
+    if (video_alpha >= 0) {
+        uint8_t *right=pixels+32*pitch+72*4;
+        ok=p[channel]>235 && p[2-channel]<20 && p[3]==255 && right[3]==video_alpha;
+        fprintf(stderr,"Video RGBA=(%u,%u,%u,%u) right alpha=%u\n",p[0],p[1],p[2],p[3],right[3]);
+    }
     if(ok) fprintf(stderr,"RGBA=(%u,%u,%u,%u) bottom alpha=%u\n",p[0],p[1],p[2],p[3],bottom[3]);
     gs_stagesurface_unmap(surface);
     gs_stagesurface_destroy(surface);
@@ -40,7 +45,7 @@ static void expect_frame(obs_source_t *src, int channel)
 {
     for (int i=0;i<200;i++){
         os_sleep_ms(50);
-        if(sample(src,channel))return;
+        if(sample(src,channel,-1))return;
     }
     CHECK(false);
 }
@@ -153,6 +158,40 @@ static void check_audio(obs_source_t *a, obs_source_t *b, obs_data_t *d)
     CHECK(!obs_source_audio_active(a));
 }
 
+// Two time windows in each clip. Read back the OBS picture while the
+// corresponding channel is audible on the actual program output.
+static void check_video(obs_source_t *a, obs_data_t *d)
+{
+    struct levels mix={0};
+    obs_set_output_source(0,a);
+    obs_source_set_audio_mixers(a,1);
+    obs_add_raw_audio_callback(0,NULL,mix_output,&mix);
+    obs_data_set_bool(d,"audio",true);
+    obs_data_set_int(d,"width",256);
+    obs_data_set_string(d,"css","");
+    const char *pages[]={"tests/media/video.html","tests/media/mp4.html"};
+    for (size_t i=0;i<2;i++) {
+        char *path=realpath(pages[i],NULL);
+        CHECK(path);
+        clear_levels(&mix);
+        obs_data_set_string(d,"file",path);
+        free(path);
+        obs_source_update(a,d);
+        for (int j=0;j<600 && mix.left<2500;j++) os_sleep_ms(20);
+        fprintf(stderr,"%s first channel L=%u R=%u\n",pages[i],mix.left,mix.right);
+        CHECK(mix.left>=2500 && !mix.right);
+        CHECK(sample(a,0,i ? 255 : 0));
+        for (int j=0;j<150 && mix.right<2500;j++) os_sleep_ms(20);
+        fprintf(stderr,"%s second channel L=%u R=%u\n",pages[i],mix.left,mix.right);
+        CHECK(mix.left>=9000 && mix.right>=2500 && !mix.mixed);
+        CHECK(sample(a,2,i ? 255 : 0));
+        os_sleep_ms(700);
+        CHECK(mix.right>=9000 && !mix.mixed);
+    }
+    obs_remove_raw_audio_callback(0,mix_output,&mix);
+    obs_set_output_source(0,NULL);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc==4);
@@ -213,6 +252,7 @@ int main(int argc, char **argv)
     os_sleep_ms(200);
     obs_properties_destroy(props);
     check_audio(a,b,d);
+    check_video(a,d);
     obs_source_dec_active(a);
     obs_source_dec_showing(b);
     obs_source_release(a);

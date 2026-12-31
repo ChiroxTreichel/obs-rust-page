@@ -18,7 +18,7 @@ fn stereo_player_and_webaudio_without_gl() {
     assert!(INPUTS.set(tx).is_ok());
     let (send, events) = mpsc::channel();
     let callback = GenericCallback::new(move |event| send.send(event.unwrap()).unwrap()).unwrap();
-    let player = player::Alert::new(callback, None);
+    let player = player::Alert::new(callback, None, None);
     let html = tracks.recv().unwrap().upgrade().unwrap();
     player.push_data(wav).unwrap();
     player.end_of_stream().unwrap();

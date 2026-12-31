@@ -245,7 +245,7 @@ static obs_properties_t *properties(void *data)
     obs_property_list_add_int(backend, "D3D11 / WGL (experimentell, CPU-Fallback)", 2);
 #endif
     obs_properties_add_bool(p, "audio", "Audio über OBS steuern (eigenes Profil für diese Quelle)");
-    obs_properties_add_text(p, "audio_info", "Für kurze Alert-Töne. In den erweiterten Audioeigenschaften die Stream-Spur prüfen. Das eigene Profil kann eine neue Anmeldung erfordern.", OBS_TEXT_INFO);
+    obs_properties_add_text(p, "audio_info", "Für kurze Audiodateien und die Tonspur von WebM- und MP4-Videos. In den erweiterten Audioeigenschaften die Stream-Spur prüfen. Das eigene Profil kann eine neue Anmeldung erfordern.", OBS_TEXT_INFO);
     obs_properties_add_bool(p, "isolated", "Isoliertes Profil (eigener Prozess)");
     obs_properties_add_bool(p, "persist", "Cookies und Webspeicher im OBS-Profilordner speichern");
     obs_properties_add_bool(p, "disk", "HTTP-Cache auf Datenträger speichern");

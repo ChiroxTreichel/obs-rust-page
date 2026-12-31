@@ -2,6 +2,7 @@
 //! ServoMedia backend before Servo initializes the process-wide singleton.
 //! No default OS playback device or microphone is opened.
 mod decode;
+mod media;
 mod player;
 mod webaudio;
 
@@ -43,19 +44,19 @@ fn next_id() -> usize {
     ID.fetch_add(1, Ordering::Relaxed)
 }
 
-pub fn init() {
+pub fn init(output_enabled: bool) {
     let (tx, rx) = mpsc::channel();
     INPUTS.set(tx).unwrap();
     std::thread::Builder::new()
         .name("OBS stereo".into())
-        .spawn(move || mix(rx))
+        .spawn(move || mix(rx, output_enabled))
         .expect("audio mixer");
     ServoMedia::init_with_backend(|| Box::new(ObsBackend));
     // Both initializers are asynchronous. Finish this one first.
     let _ = ServoMedia::get();
 }
 
-fn mix(rx: mpsc::Receiver<Weak<dyn Track>>) {
+fn mix(rx: mpsc::Receiver<Weak<dyn Track>>, output_enabled: bool) {
     let mut tracks = Vec::new();
     let mut next = Instant::now();
     let mut tail = 0;
@@ -76,7 +77,7 @@ fn mix(rx: mpsc::Receiver<Weak<dyn Track>>) {
             true
         });
         // Flush the final resampler/mixer buffer, then stop sending silence.
-        if packet.as_flattened().iter().any(|&v| v != 0.) {
+        if output_enabled && packet.as_flattened().iter().any(|&v| v != 0.) {
             tail = 5;
         }
         if tail > 0 {
@@ -101,11 +102,11 @@ impl Backend for ObsBackend {
         _: &ClientContextId,
         _: StreamType,
         events: GenericCallback<PlayerEvent>,
-        _: Option<Arc<Mutex<dyn VideoFrameRenderer>>>,
+        video: Option<Arc<Mutex<dyn VideoFrameRenderer>>>,
         node: Option<Arc<Mutex<dyn AudioRenderer>>>,
         _: Box<dyn PlayerGLContext>,
     ) -> Arc<Mutex<dyn Player>> {
-        Arc::new(Mutex::new(player::Alert::new(events, node)))
+        Arc::new(Mutex::new(player::Alert::new(events, node, video)))
     }
     fn create_audio_context(
         &self,
@@ -122,8 +123,16 @@ impl Backend for ObsBackend {
     fn can_play_type(&self, ty: &str) -> SupportsMediaType {
         let lower = ty.to_ascii_lowercase();
         let mime = lower.split(';').next().unwrap_or("").trim();
-        if lower.contains("opus") || lower.contains("avc1") {
-            return SupportsMediaType::No;
+        if matches!(
+            mime,
+            "video/webm" | "audio/webm" | "video/mp4" | "video/x-m4v"
+        ) || lower.contains("opus")
+        {
+            return if media::available() && !lower.contains("av01") && !lower.contains("hvc1") {
+                SupportsMediaType::Maybe
+            } else {
+                SupportsMediaType::No
+            };
         }
         match mime {
             "audio/wav" | "audio/x-wav" | "audio/wave" | "audio/mpeg" | "audio/mp3"

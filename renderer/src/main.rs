@@ -199,12 +199,12 @@ fn main() {
     let Ok(Command::Init(profile)) = Command::read(&mut input) else {
         return;
     };
-    if std::env::args_os()
+    let audio_enabled = std::env::args_os()
         .nth(1)
-        .is_some_and(|arg| arg == "--obs-audio")
-    {
-        audio::init();
-    }
+        .is_some_and(|arg| arg == "--obs-audio");
+    // Video must also play on silent overlays. Only dedicated audio
+    // renderers are permitted to send PCM to the parent.
+    audio::init(audio_enabled);
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .expect("TLS provider");
