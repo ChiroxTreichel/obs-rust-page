@@ -2,24 +2,25 @@
 
 **Rust Browser** ist eine native OBS-Quelle mit Servo 0.9.0. In OBS unter **Quellen → + → Rust Browser** eine URL eintragen oder eine lokale HTML-Datei auswählen. Rechtsklick → **Interagieren** leitet Eingaben weiter. Der Renderer startet automatisch. Die bisherige Quelle „Browser“ und bestehende Szenen bleiben unverändert.
 
-**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Unter Windows wurden die DLL mit den OBS-Bibliotheken geladen und der Renderer gestartet. Das Bild in OBS unter Windows und der experimentelle D3D11-Pfad sind noch ungeprüft. Version 0.2 gibt kurze Alert-Töne optional an den OBS-Mixer aus. Video und vollständige OBS-JavaScript-Steuerung fehlen. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
+**Stand des Prototyps** · Unter Linux mit libobs 32.2.2, X11 und Mesa llvmpipe getestet. CPU-Transfer ist Standard. Unter Windows wurden die DLL mit den OBS-Bibliotheken geladen und der Renderer gestartet. Das Bild in OBS unter Windows und der experimentelle D3D11-Pfad sind noch ungeprüft. Version 0.3 spielt kurze WebM- und MP4-Videos samt eingebetteter Tonspur. Vollständige OBS-JavaScript-Steuerung fehlt. Für einen produktiven Wechsel gibt es noch keinen belastbaren Performancevergleich.
 
 ## Download und Installation
 
 Fertige Pakete sind für berechtigte Konten in [GitHub Releases](https://github.com/ChiroxTreichel/obs-rust-page/releases) unter **Assets** zu finden. Entwürfe sehen nur angemeldete Personen mit Schreibzugriff. **Code → Download ZIP** enthält ausschließlich den Quellcode. Für die fertigen Pakete werden weder Rust noch Visual Studio benötigt.
 
-Vor der Installation OBS schließen und eine vorhandene Plugin-Version sichern. Immer Modul und Renderer aus demselben Paket verwenden.
+Vor der Installation OBS schließen und eine vorhandene Plugin-Version sichern. Immer das vollständige Paket installieren. Seit Version 0.3 gehört ein FFmpeg-Adapter dazu.
 
 ### Windows 11 x64 und Portable Mode
 
-**`obs-rust-page-win64.zip`** entpacken. Die Ordner `obs-plugins` und `data` mit dem OBS-Stammordner zusammenführen. Dort liegt auch der Unterordner `bin`. Bei einer Standardinstallation ist das meist `C:\Program Files\obs-studio`, bei Portable OBS der entpackte OBS-Ordner. Die beiden Dateien müssen anschließend hier liegen.
+**`obs-rust-page-win64.zip`** entpacken. Die drei Ordner **`bin`**, **`data`** und **`obs-plugins`** mit den gleichnamigen Ordnern der OBS-Installation zusammenführen. Vorhandene OBS-Dateien im Ordner belassen. Bei einer Standardinstallation ist das meist `C:\Program Files\obs-studio`, bei Portable OBS der entpackte OBS-Ordner. Die drei Dateien müssen anschließend hier liegen.
 
 ```text
+bin/64bit/rust-page-media.dll
 obs-plugins/64bit/obs-rust-page.dll
 data/obs-plugins/obs-rust-page/rust-page-renderer.exe
 ```
 
-Die Windows-Alpha ist unsigniert. Falls Windows eine fehlende Datei wie `VCRUNTIME140_1.dll` meldet, das [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) installieren. Die Datei `obs-browser-page.exe` gehört zur CEF-Quelle. Sie darf weder entfernt noch umbenannt werden.
+Der Adapter lädt die FFmpeg-Bibliotheken der OBS-Installation. Eine separate FFmpeg-Installation ist unter Windows nicht erforderlich. Die Windows-Alpha ist unsigniert. Falls Windows eine fehlende Datei wie `VCRUNTIME140_1.dll` meldet, das [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) installieren. Die Datei `obs-browser-page.exe` gehört zur CEF-Quelle. Sie darf weder entfernt noch umbenannt werden.
 
 Die Windows-Version braucht einen Grafiktreiber mit `WGL_NV_DX_interop`. Das gilt bei Servo 0.9 auch für den Software-Kontext. Wenn Version 0.1 bereits ein Bild liefert, für den ersten Test denselben Grafikmodus verwenden. [Details zum Windows-Test](docs/TESTS.md)
 
@@ -33,15 +34,21 @@ mkdir -p "$plugins"
 tar -xzf obs-rust-page-linux-x86_64.tar.gz -C "$plugins"
 ```
 
-Im persönlichen Plugin-Verzeichnis liegen anschließend `obs-rust-page/bin/64bit/obs-rust-page.so` und `obs-rust-page/data/rust-page-renderer`. Das Ausführungsrecht des Renderers erhalten. Flatpak und Wayland sind ungetestet.
+Im persönlichen Plugin-Verzeichnis liegen anschließend `obs-rust-page/bin/64bit/obs-rust-page.so` und `obs-rust-page/data/rust-page-renderer`. Das Ausführungsrecht des Renderers erhalten. In `data/` liegen zusätzlich die Adapter `rust-page-media-*.so`. Für Videos muss ein passender Satz FFmpeg-Laufzeitbibliotheken vorhanden sein (libavcodec, libavformat, libavutil, libswscale, libswresample). Flatpak und Wayland sind ungetestet.
 
-## Alert-Ton ab Version 0.2
+## Video mit Ton ab Version 0.3
+
+Kurze WebM-Videos mit VP9 und Opus sowie MP4-Videos mit H.264 und AAC sind mit Bild und Ton getestet. WebM mit Alphakanal benötigt einen FFmpeg-Build mit libvpx. Die Videoausgabe läuft auch bei ausgeschaltetem Ton. Ein stummgeschaltetes HTML-Element bleibt stumm.
+
+Die [Offline-Testseite](tests/pages/videotest.html) über GitHub als Rohdatei herunterladen und in einer aktiven Rust-Browser-Quelle als lokale Datei öffnen. 800 × 500 Pixel einstellen und Audio einschalten. Zwei Videos laufen nacheinander. Rot gehört zum linken Kanal, Blau zum rechten. Bei WebM scheint rechts der grüne Hintergrund durch, bei MP4 ist diese Fläche schwarz. Nach **Seite aktualisieren** wiederholt sich der Test.
+
+## Ton an OBS weitergeben
 
 In den Eigenschaften der Quelle **Audio über OBS steuern** aktivieren. Für bestehende und neue Quellen ist die Option zunächst aus. Bei aktivierter Option verwendet jede Audioquelle einen eigenen Prozess und ein eigenes Profil. Das erfordert mehr Speicher und eventuell eine erneute Anmeldung. Stumme Overlays können weiterhin einen Renderer teilen.
 
 Unter **Erweiterte Audioeigenschaften** die verwendete Stream- oder Aufnahmespur prüfen. Alte Quellen können mit **null Spuren** gespeichert sein. Das Plugin ändert vorhandene Spurzuweisungen und Stummschaltungen nicht. Nur die aktive Programmausgabe liefert Ton. Zum Mithören zusätzlich das OBS-Monitoring konfigurieren.
 
-Kurze WAV-, MP3-, Ogg/Vorbis-, FLAC- und M4A/AAC-Testdateien wurden unter Linux wiedergegeben. Der Renderer lädt jeden Clip vollständig. Pro Clip gelten maximal 16 MiB Eingabedaten, 120 Sekunden und 5,76 Millionen Sampleframes. WebM, Opus, Video und Livestreams werden nicht unterstützt. [Anleitung zum Umstieg, Test-Alert und Einstellungszuordnung](docs/UMSTIEG.md)
+Kurze WAV-, MP3-, Ogg/Vorbis-, FLAC- und M4A/AAC-Testdateien wurden unter Linux wiedergegeben. Der Renderer lädt jeden Clip vollständig. Pro Clip gelten maximal 16 MiB Eingabedaten, 120 Sekunden und 5,76 Millionen Sampleframes. Für Video gelten zusätzlich höchstens 2.073.600 Pixel pro Bild, beispielsweise 1920 × 1080. Live-Medienstreams, DRM und AV1 sind nicht unterstützt. [Anleitung zum Umstieg, Test-Alert und Einstellungszuordnung](docs/UMSTIEG.md)
 
 ## Einstellungen und Datenschutz
 
@@ -61,7 +68,7 @@ Der Workflow [Build OBS plugin for a release draft](.github/workflows/windows.ym
 
 ### Lokal bauen
 
-Unter Windows mit Visual Studio 2022, C++ x64, Windows SDK, CMake, LLVM/Clang, Python, Git und Rust/MSVC 1.92 in PowerShell im Projektordner ausführen. Die SDK-Vorbereitung lädt den OBS-Quellcode und die offizielle Windows-Version 32.2.2, prüft Commit und SHA-256 und erzeugt die Importbibliothek aus den Exporten von `obs.dll`. Als Ziel ein neues temporäres Verzeichnis verwenden.
+Unter Windows mit Visual Studio 2022, C++ x64, Windows SDK, CMake, LLVM/Clang, Python, Git und Rust/MSVC 1.92 in PowerShell im Projektordner ausführen. Der Build lädt die passenden FFmpeg-Header und Importbibliotheken aus obs-deps 2026-07-15 mit SHA-256-Prüfung. Die SDK-Vorbereitung lädt den OBS-Quellcode und die offizielle Windows-Version 32.2.2, prüft Commit und SHA-256 und erzeugt die Importbibliothek aus den Exporten von `obs.dll`. Als Ziel ein neues temporäres Verzeichnis verwenden.
 
 ```powershell
 $sdk = Join-Path $env:TEMP ("rust-page-" + [guid]::NewGuid())
@@ -69,7 +76,7 @@ $sdk = Join-Path $env:TEMP ("rust-page-" + [guid]::NewGuid())
 ./scripts/windows.ps1 -ObsSource "$sdk/obs"
 ```
 
-Unter Linux sind Python 3.8 oder neuer, Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe erforderlich. Für X11-Tests zusätzlich X11-Header, Xvfb und xauth installieren. In der eingerichteten Cloud zuerst `. /workspace/rust-page-env.sh` laden.
+Unter Linux sind Python 3.8 oder neuer, Rust 1.92, C/C++, pkg-config, CMake, Clang/libclang, die Servo-Buildabhängigkeiten und libobs 32.2.2 mit Entwicklungsdateien und SIMDe erforderlich. Hinzu kommen die Entwicklungspakete für FFmpeg 6, 7 oder 8, unter Debian und Ubuntu `libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev`. Für X11-Tests zusätzlich X11-Header, Xvfb und xauth installieren. In der eingerichteten Cloud zuerst `. /workspace/rust-page-env.sh` laden.
 
 ```bash
 pkg-config --modversion libobs

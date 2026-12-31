@@ -25,7 +25,15 @@ ServoMedia ordnet Medien über die Pipeline eines Dokuments zu. Die Einbettung k
 
 Vor dem Aufbau der Servo-Instanz registriert der Renderer das eigene Backend über `ServoMedia::init_with_backend`. Der HTML-Player erhält Mediendaten von Servo, dekodiert kurze Clips auf einem separaten Thread und meldet Metadaten, Position und Wiedergabeende zurück. Eine Warteschlange erlaubt acht ausstehende Dekodieraufträge. Die Web-Audio-Ausgabe nimmt Blöcke von 128 Frames entgegen und fordert nach dem Verbrauch weitere Daten an. Ein gemeinsamer Mixer interpoliert auf 48 kHz und summiert beide Wege in Stereopakete von 10 ms Länge.
 
-Der Hilfsprozess sendet über stdout eine feste Kennung und 480 Paare aus Float32-Werten. Ein eigener Leser prüft Kennung und Wertebereich und bezieht pro Paket eine starke Referenz aus der schwachen OBS-Quellenreferenz. Nur aktive Quellen mit eingeschalteter Audioausgabe senden per `obs_source_output_audio` an libobs. Die Zeitstempel kommen aus der monotonen OBS-Uhr. Das ist keine präzise Zeitkopplung mit einem Videodecoder. Nach einer kurzen Auslaufphase wird Stille nicht weiter übertragen.
+Der Hilfsprozess sendet über stdout eine feste Kennung und 480 Paare aus Float32-Werten. Ein eigener Leser prüft Kennung und Wertebereich und bezieht pro Paket eine starke Referenz aus der schwachen OBS-Quellenreferenz. Nur aktive Quellen mit eingeschalteter Audioausgabe senden per `obs_source_output_audio` an libobs. Die Zeitstempel kommen aus der monotonen OBS-Uhr. Nach einer kurzen Auslaufphase wird Stille nicht weiter übertragen.
+
+## HTML-Videos mit Ton
+
+Seit 0.3 erhalten auch Quellen ohne OBS-Ton einen Videoplayer. Nur Prozesse mit der Audiooption dürfen Samples über die Pipe schicken. Für die Videoausgabe übergibt der Player `VideoFrame` an Servos `VideoFrameRenderer` und meldet `VideoFrameUpdated`. Dadurch übernimmt Servo die Anordnung, CSS-Effekte und das Compositing innerhalb der Seite.
+
+Der Renderer lädt einen kleinen C-Adapter für die jeweilige FFmpeg-ABI. Unter Windows liegt er in OBS unter `bin/64bit`. Die dynamische Bibliothekssuche ist auf den DLL-Ordner und das Systemverzeichnis beschränkt. Unter Linux liegt der Adapter neben dem Renderer. Dateien und HTTP-Antworten gelangen ausschließlich über Servo in den Player. Der FFmpeg-Demuxer liest per benutzerdefiniertem AVIO aus dem Speicher. Der Adapter öffnet keine URLs und weist zusätzliche Dateiöffnungen zurück.
+
+Für endliche Clips werden die Tonspur auf 48 kHz Stereo umgerechnet und die komprimierten Videopakete im Speicher gehalten. Die Zeitstempel beider Spuren haben denselben Ursprung. Der Videothread erhält die jeweils aktuelle Sampleposition über eine atomare Variable und einen Benachrichtigungskanal mit einem Platz. Er überspringt überholte Bilder und konvertiert das fällige Bild nach vormultipliziertem BGRA. Der Mixer wartet nicht auf den Videodecoder. Bei einem Sprung zurück wird der Videodecoder geleert und erneut ab dem Anfang dekodiert. Bei hoher Last können Bilder verspätet eintreffen oder ausfallen. Die Tests messen keine garantierte Lippensynchronität unter Last.
 
 ## Bildübergabe
 

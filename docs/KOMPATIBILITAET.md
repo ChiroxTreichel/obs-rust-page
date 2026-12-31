@@ -24,7 +24,9 @@ Die Webtests liefen unter Debian 13 x86_64 mit X11/Xvfb, Mesa llvmpipe und Servo
 | StreamElements, Streamlabs, Twitch Chat, EventSub, eigene Webhook-Backends | Keine fest verdrahteten Anbieter. Lokale Grundlagen geprüft. Keine Anmeldung oder End-to-End-Prüfung mit Live-Diensten |
 | HTML Audio und Web Audio | Getrennte Stereotests mit `new Audio()`, `decodeAudioData` und `AudioBufferSourceNode`. Ausgabe in libobs mit 44,1 und 48 kHz getestet. Anbieter, komplexe Effekte und dauerhafte A/V-Synchronität offen |
 | WAV, MP3, Ogg/Vorbis, FLAC, M4A/AAC | Kurze, lokal per HTTP geladene Stereodateien über beide Pfade auf Linux getestet. Andere Container oder Profile desselben Codecs können abweichen |
-| Opus, WebM, VP8, VP9, H.264, AV1 | Keine Wiedergabe dieser Formate. Kein Videodecoder und keine hardwarebeschleunigte Videowiedergabe |
+| WebM, VP9, Opus | Eingebettete Stereospur, transparente Bildhälfte und Farbwechsel in der Linux-OBS-Ausgabe geprüft |
+| MP4, H.264, AAC | Eingebettete Stereospur und Farbwechsel in der Linux-OBS-Ausgabe geprüft |
+| VP8, AV1, HEVC | WebM mit VP8/Vorbis im Linux-Renderer geprüft. AV1 und HEVC werden abgewiesen. Keine hardwarebeschleunigte Videodekodierung |
 
 ## Windows-Grafiktreiber
 
@@ -32,6 +34,6 @@ Die WGL-Implementierung von Surfman 0.14 verwendet für den [Software-Adapter](h
 
 ## Medienentscheidung
 
-Bei aktivierter Audiooption registriert der Renderer ein eigenes [ServoMedia-Backend](https://docs.rs/servo-media/0.9.0/servo_media/trait.Backend.html) mit [Symphonia](https://docs.rs/symphonia/0.5.5/symphonia/) als Decoder für endliche Clips. Die dafür verwendeten Decoder sind im Renderer enthalten. Eine zusätzliche Installation von GStreamer ist für die unterstützten Alert-Töne nicht erforderlich. Der Renderer öffnet kein Audiogerät. Stummschaltung, Spurwahl, Lautstärke und Monitoring übernimmt OBS.
+Der Renderer verwendet ein eigenes [ServoMedia-Backend](https://docs.rs/servo-media/0.9.0/servo_media/trait.Backend.html). [Symphonia](https://docs.rs/symphonia/0.5.5/symphonia/) dekodiert kurze Audiodateien. Der zusätzliche FFmpeg-Adapter dekodiert WebM und MP4 mit Ton sowie Audiospuren in unterstützten Containern. Der Renderer öffnet kein Audiogerät. Stummschaltung, Spurwahl, Lautstärke und Monitoring übernimmt OBS.
 
-Ein Clip muss vollständig vorliegen, darf höchstens 16 MiB Eingabedaten und 120 Sekunden Audio mit maximal 5,76 Millionen Sampleframes enthalten. Die Ausgabe unterstützt Mono und Stereo. Für lange Dateien, Livestreams, Video, MediaStream und DRM ist dieser Pfad ungeeignet. `createMediaElementSource`, das Kombinieren mehrerer Audiokontexte, stark abweichende Abspielraten und der Umgang mit langen Pausen benötigen weitere Kompatibilitätstests.
+Ein Clip muss vollständig vorliegen, darf höchstens 16 MiB Eingabedaten und 120 Sekunden mit maximal 5,76 Millionen Sampleframes bei 48 kHz enthalten. Der Adapter begrenzt Bilder auf 2.073.600 Pixel und 4096 je Achse, mit maximal 16.384 Videopaketen und 32.768 Paketen insgesamt. Er verwendet die ausgewählte Audio- und Videospur und mischt Ton auf Stereo. Die Grenzen gelten je Clip. Mehrere gleichzeitig geöffnete Videos können viel Speicher belegen. Für lange Dateien, Medienstreams, MediaStream und DRM ist dieser Pfad ungeeignet. `createMediaElementSource`, das Kombinieren mehrerer Audiokontexte, stark abweichende Abspielraten und der Umgang mit langen Pausen benötigen weitere Kompatibilitätstests.

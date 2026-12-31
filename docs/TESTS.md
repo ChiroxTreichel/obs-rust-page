@@ -4,6 +4,21 @@
 
 `scripts/smoke.sh` lädt das kompilierte Plugin mit obs_open_module und obs_init_module, richtet eine echte OpenGL-Ausgabe ein und liest die Testtextur über eine Staging Surface zurück. Diese zusätzliche Messkopie gehört nur zum Test. Erwartete Werte aus tests/pages/probe.html bei 256 × 128 waren oben RGBA (128, 0, 0, 128), unten Alpha 0. Ein Linksklick auf A ergab Grün, die Taste „ö“ Blau. B blieb rot. Nach Entladen und Anzeigen war A wieder rot. Neue Breite 320 und CSS-Override ergaben Blau. Beide GL-Kontextvarianten bestanden. Das als Plugin-Verzeichnis verpackte Debug-Modul wurde ebenfalls mit seinem beiliegenden Renderer geladen.
 
+## Video und Ton ab Version 0.3
+
+Die [Offline-Testseite](../tests/pages/videotest.html) enthält zwei kurze Testvideos als Daten-URLs. Sie funktioniert ohne Netzwerk und ohne weitere Dateien. Auf einem System mit OBS die Datei als lokale Rust-Browser-Quelle bei 800 × 500 öffnen, **Audio über OBS steuern** einschalten, eine Ausgabespur wählen und nach **Seite aktualisieren** eine Aufnahme prüfen. Die Anzeige „Beendet“ bedeutet, dass das Medienende gemeldet wurde. Die tatsächliche Tonspur lässt sich über die Aufnahme beurteilen.
+
+Für den automatisierten Test erzeugt `tests/media/generate.sh` mit FFmpeg die beiden bereits im Repository enthaltenen 96 × 64 Pixel großen Dateien. Sie zeigen 600 ms Rot mit einem kurzen Testsignal links und 600 ms Blau mit einem Testsignal rechts. Die rechte Hälfte des WebM ist transparent, die des MP4 schwarz. Das Prüfsignal stammt aus der Tonspur der jeweiligen Datei. Die Seite erzeugt keinen zusätzlichen Ton.
+
+`tests/check_media.py` lädt den nativen Adapter und prüft das Decodergebnis beider Dateien an drei Zeitpunkten, einschließlich eines Rücksprungs. `tests/smoke.c` öffnet beide HTML-Seiten über die OBS-Quelle. Während das Ausgangssignal einer Spur die Pegelschwelle erreicht, liest der Test das Bild aus OBS zurück und prüft Farbe und Alpha. Die Messung belegt die Zuordnung innerhalb der Testfenster. Sie misst keinen maximalen Bild-Ton-Versatz.
+
+| Test auf Debian 13 mit libobs 32.2.2 | WebM mit VP9 und Opus | MP4 mit H.264 und AAC |
+| --- | --- | --- |
+| OpenGL, 48 kHz | Rot links, Blau rechts, Alpha 0 rechts | Rot links, Blau rechts, Alpha 255 rechts |
+| Software-Kontext, 44,1 kHz | Rot links, Blau rechts, Alpha 0 rechts | Rot links, Blau rechts, Alpha 255 rechts |
+
+Zusätzlich liefen beide Videos über einen lokalen HTTP-Server zweimal hintereinander im selben HTML-Player. Bei einem stummgeschalteten HTML-Video und bei deaktivierter Audioausgabe des Renderers blieb die Bildausgabe erhalten. Es wurden jeweils null Audiopakete übertragen. Bei einer separaten Rendererprobe mit VP8/Vorbis in WebM sowie AAC mit 44,1 kHz in MP4 wurden beide Tonkanäle erkannt.
+
 ## Alert-Ton ab Version 0.2
 
 `tests/pages/audio.html` erzeugt drei kurze Prüfimpulse. Links spielt dasselbe HTML-Audioelement nach dem ersten `ended`-Ereignis erneut über `play()` ab. Rechts folgt ein Impuls aus einem Web-Audio-Kontext mit `decodeAudioData`. Im Linux-Test verbindet `tests/smoke.c` die Quelle mit der Programmausgabe. Der Test misst die Eingangsdaten an der Quelle und die tatsächliche OBS-Ausgabe auf zwei Spuren. Nur die gewählte Spur darf Audio führen. Nach dem Wechsel von Spur 1 auf Spur 2 prüft der Test Stummschaltung, halbe und volle lineare Verstärkung anhand der Spitzenpegel beider Ausgaben. Bei erneutem Laden mit der Spurenmaske 0 müssen am Eingang wieder beide Kanäle ankommen, während die Ausgabe stumm bleibt. Die zweite Quelle muss durchgehend stumm bleiben.
@@ -15,7 +30,7 @@ xvfb-run -a python3 tests/audio.py target/release/rust-page-renderer
 PYTHONDONTWRITEBYTECODE=1 xvfb-run -a python3 tests/audio_formats.py target/release/rust-page-renderer
 ```
 
-Der zweite Test braucht FFmpeg zum Erzeugen temporärer Testdateien. Er prüft beide Audiopfade für WAV, MP3, Ogg/Vorbis, FLAC und M4A/AAC über einen lokalen HTTP-Server. Er misst die Pakete vor der Übergabe an das Plugin. FFmpeg wird für den Betrieb des Plugins nicht benötigt.
+Der zweite Test braucht das FFmpeg-Kommandozeilenprogramm zum Erzeugen temporärer Testdateien. Er prüft beide Audiopfade für WAV, MP3, Ogg/Vorbis, FLAC und M4A/AAC über einen lokalen HTTP-Server. Er misst die Pakete vor der Übergabe an das Plugin. Für Videos nutzt das Plugin ab 0.3 die FFmpeg-Laufzeitbibliotheken.
 
 ## Installationspakete 0.2.0 Alpha 1
 
